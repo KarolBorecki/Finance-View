@@ -30,3 +30,6 @@ frontend/android/local.properties
 frontend/android/keystore.properties
 *.jks
 *.keystore
+
+# AI agents
+.claude
