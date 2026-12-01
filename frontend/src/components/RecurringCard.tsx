@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Trans } from 'react-i18next'
+import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api'
 import { useData, usePeriod, useToast } from '../context'
-import { fmtAccount, fmtDate, money, moneyShort, monthLabel, pct, plural } from '../format'
+import { fmtAccount, fmtDate, money, moneyShort, monthLabel, pct } from '../format'
+import { t as tr } from '../i18n'
 import type { Recurring, RecurringStats, Rule } from '../types'
-import { Amount, Empty, ErrorBox, Loading, useLoad } from './ui'
+import { Amount, ChartBox, Empty, ErrorBox, Loading, useLoad } from './ui'
 import { recurringRuleDraft } from './RecurringMark'
 import { RuleForm } from '../sections/Rules'
 
@@ -20,13 +22,13 @@ function daysTo(iso: string | null): number | null {
 }
 
 function nextLabel(r: Recurring): string {
-  if (!r.active) return r.last_date ? `ostatnio ${fmtDate(r.last_date)}` : 'zakończony'
+  if (!r.active) return r.last_date ? tr('recurring.lastOn', { date: fmtDate(r.last_date) }) : tr('recurring.ended')
   const n = daysTo(r.next_date)
   if (n === null) return ''
-  if (n < 0) return `spóźnia się ${-n} ${plural(-n, 'dzień', 'dni', 'dni')}`
-  if (n === 0) return 'następna dziś'
-  if (n === 1) return 'następna jutro'
-  return `następna za ${n} dni · ${fmtDate(r.next_date)}`
+  if (n < 0) return tr('recurring.late', { count: -n })
+  if (n === 0) return tr('recurring.nextToday')
+  if (n === 1) return tr('recurring.nextTomorrow')
+  return tr('recurring.nextIn', { count: n, date: fmtDate(r.next_date) })
 }
 
 /** Zmiana kwoty od pierwszej do ostatniej płatności serii. */
@@ -74,86 +76,87 @@ function Detail({ r, onChanged }: { r: Recurring; onChanged: () => void }) {
     <div className="shop-stat-detail">
       <div className="shop-facts">
         <div>
-          <span className="tiny muted">Typowa kwota</span>
+          <span className="tiny muted">{tr('recurring.typical')}</span>
           <strong>{money(r.amount, r.currency)}</strong>
           {r.currency !== 'PLN' && <span className="tiny muted">≈ {money(r.amount_pln)}</span>}
         </div>
         <div>
-          <span className="tiny muted">Miesięcznie</span>
+          <span className="tiny muted">{tr('recurring.monthly')}</span>
           <strong>{money(r.monthly)}</strong>
-          <span className="tiny muted">{money(r.monthly * 12)} / rok</span>
+          <span className="tiny muted">{tr('recurring.perYear', { amount: money(r.monthly * 12) })}</span>
         </div>
         <div>
-          <span className="tiny muted">Płatności</span>
+          <span className="tiny muted">{tr('recurring.payments')}</span>
           <strong>{r.count}×</strong>
-          <span className="tiny muted">od {fmtDate(r.first_date)}</span>
+          <span className="tiny muted">{tr('recurring.since', { date: fmtDate(r.first_date) })}</span>
         </div>
         <div>
-          <span className="tiny muted">Rytm</span>
+          <span className="tiny muted">{tr('recurring.rhythm')}</span>
           <strong>{r.cadence}</strong>
-          <span className="tiny muted">średnio co {Math.round(r.period_days)} dni</span>
+          <span className="tiny muted">{tr('recurring.avgEvery', { count: Math.round(r.period_days) })}</span>
         </div>
         <div>
-          <span className="tiny muted">Ostatnia</span>
+          <span className="tiny muted">{tr('recurring.last')}</span>
           <strong>{r.last_amount !== null ? money(r.last_amount) : '—'}</strong>
           <span className="tiny muted">
             {fmtDate(r.last_date)}
             {d !== null && (
               <span className={d > 0 ? 'neg' : 'pos'}>
-                {' '}
-                ({d > 0 ? '+' : '−'}
-                {pct(Math.abs(d), 0)} od pierwszej)
+                {tr('recurring.fromFirst', { sign: d > 0 ? '+' : '−', pct: pct(Math.abs(d), 0) })}
               </span>
             )}
           </span>
         </div>
         <div>
-          <span className="tiny muted">{r.rule_id ? 'Z reguły' : 'Wykryty automatycznie'} · rozpoznaje po</span>
+          <span className="tiny muted">
+            {r.rule_id ? tr('recurring.fromRule') : tr('recurring.autoDetected')}
+            {tr('recurring.recognizesBy')}
+          </span>
           <strong
             className={`truncate ${r.rule_id || r.by_account ? 'mono' : ''}`}
-            title={r.rule_id ? 'Należą do niego wszystkie wydatki pasujące do reguły' : r.by_account ? `Rachunek odbiorcy: ${r.payee}` : 'Wyciąg nie podaje numeru rachunku — rozpoznaję po nazwie odbiorcy'}
+            title={r.rule_id ? tr('recurring.byRuleTitle') : r.by_account ? tr('recurring.payeeAccount', { payee: r.payee }) : tr('recurring.byNameTitle')}
           >
-            {r.rule_id ? (r.rule_pattern ?? 'regule') : r.by_account && r.payee ? fmtAccount(r.payee) : 'nazwie odbiorcy'}
+            {r.rule_id ? (r.rule_pattern ?? tr('recurring.rule')) : r.by_account && r.payee ? fmtAccount(r.payee) : tr('recurring.payeeName')}
           </strong>
-          <span className="tiny muted">{r.category_name ? `${r.category_icon ?? '●'} ${r.category_name}` : 'bez kategorii'}</span>
+          <span className="tiny muted">{r.category_name ? `${r.category_icon ?? '●'} ${r.category_name}` : tr('recurring.uncategorized')}</span>
         </div>
       </div>
       <form
         className="row rec-rename"
         onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim() && name.trim() !== r.name) void run(() => api.renameRecurring(r.id, name.trim()), 'Zmieniono nazwę')
+          if (name.trim() && name.trim() !== r.name) void run(() => api.renameRecurring(r.id, name.trim()), tr('recurring.renamed'))
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} aria-label="Nazwa wydatku stałego" />
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} aria-label={tr('recurring.nameAria')} />
         <button className="btn btn-ghost btn-sm" disabled={!name.trim() || name.trim() === r.name}>
-          Zmień nazwę
+          {tr('recurring.rename')}
         </button>
       </form>
       <div className="rec-rule-info small">
         <span className="muted">
           {r.rule_id
-            ? `Tworzy go reguła „${r.rule_pattern ?? ''}” — każdy pasujący wydatek, także z przyszłych importów, trafia tutaj.`
-            : 'Wykryty automatycznie — kolejne płatności tej serii (ten sam odbiorca, podobna kwota) dołączają same. Reguła da Ci pełną kontrolę (wzorce, wyjątki, dowolna kwota).'}{' '}
-          Zostaje, dopóki go nie odrzucisz.
+            ? tr('recurring.ruleInfo', { pattern: r.rule_pattern ?? '' })
+            : tr('recurring.autoInfo')}{' '}
+          {tr('recurring.staysUntil')}
         </span>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openRule()}>
-          {r.rule_id ? 'Edytuj regułę' : '＋ Utwórz regułę'}
+          {r.rule_id ? tr('recurring.editRule') : tr('recurring.createRule')}
         </button>
       </div>
       {ruleEdit && (
         <RuleForm
-          title={r.rule_id ? 'Reguła wydatku stałego' : `Reguła dla „${r.name}”`}
+          title={r.rule_id ? tr('recurring.ruleTitle') : tr('recurring.ruleFor', { name: r.name })}
           initial={ruleEdit}
           onClose={() => setRuleEdit(null)}
           onSaved={() => {
-            toast(r.rule_id ? 'Zapisano regułę' : `Reguła utworzona — „${r.name}” jest teraz wydatkiem stałym z reguły`)
+            toast(r.rule_id ? tr('recurring.ruleSaved') : tr('recurring.ruleCreated', { name: r.name }))
             onChanged()
           }}
         />
       )}
       <div>
-        <div className="label">Płatności</div>
+        <div className="label">{tr('recurring.payments')}</div>
         <ErrorBox error={txs.error} />
         {!txs.data ? (
           <Loading />
@@ -169,17 +172,17 @@ function Detail({ r, onChanged }: { r: Recurring; onChanged: () => void }) {
                 <button
                   type="button"
                   className="btn btn-text btn-sm"
-                  title="To nie jest płatność tego wydatku stałego (np. jednorazowa u tego samego odbiorcy)"
-                  onClick={() => void run(() => api.excludeFromRecurring(r.id, t.id), 'Odpięto transakcję')}
+                  title={tr('recurring.unpinTitle')}
+                  onClick={() => void run(() => api.excludeFromRecurring(r.id, t.id), tr('recurring.unpinned'))}
                 >
-                  odepnij
+                  {tr('recurring.unpin')}
                 </button>
               </li>
             ))}
             {!all && txs.data.items.length > 6 && (
               <li className="rec-more">
                 <button type="button" className="btn btn-text btn-sm" onClick={() => setAll(true)}>
-                  Pokaż wszystkie ({txs.data.items.length})
+                  {tr('recurring.showAll', { count: txs.data.items.length })}
                 </button>
               </li>
             )}
@@ -188,8 +191,8 @@ function Detail({ r, onChanged }: { r: Recurring; onChanged: () => void }) {
       </div>
       <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
         {r.excluded_count > 0 ? (
-          <button type="button" className="btn btn-text btn-sm" onClick={() => void run(() => api.clearRecurringExclusions(r.id), 'Przywrócono odpięte transakcje')}>
-            Przywróć odpięte ({r.excluded_count})
+          <button type="button" className="btn btn-text btn-sm" onClick={() => void run(() => api.clearRecurringExclusions(r.id), tr('recurring.restoredUnpinned'))}>
+            {tr('recurring.restoreUnpinned', { count: r.excluded_count })}
           </button>
         ) : (
           <span />
@@ -199,13 +202,13 @@ function Detail({ r, onChanged }: { r: Recurring; onChanged: () => void }) {
           className="btn btn-danger btn-sm"
           onClick={() => {
             const msg = r.rule_id
-              ? `„${r.name}” nie jest wydatkiem stałym? Transakcje stracą oznaczenie, a reguła „${r.rule_pattern ?? ''}” przestanie oznaczać wydatki stałe (kategorię dalej przypisuje).`
-              : `„${r.name}” nie jest wydatkiem stałym? Transakcje stracą oznaczenie, a ta seria nie wróci przy kolejnym wykrywaniu.`
+              ? tr('recurring.dismissRuleConfirm', { name: r.name, pattern: r.rule_pattern ?? '' })
+              : tr('recurring.dismissConfirm', { name: r.name })
             if (!confirm(msg)) return
-            void run(() => api.dismissRecurring(r.id), 'Usunięto z wydatków stałych')
+            void run(() => api.dismissRecurring(r.id), tr('recurring.dismissed'))
           }}
         >
-          To nie jest wydatek stały
+          {tr('recurring.notRecurring')}
         </button>
       </div>
     </div>
@@ -221,7 +224,7 @@ function Sensitivity({ d, onChanged }: { d: RecurringStats; onChanged: () => voi
     try {
       const r = await api.recurringSettings(interval, amount)
       const n = r.items.filter((x) => !x.dismissed).length
-      toast(`Wykryto ${n} ${plural(n, 'wydatek stały', 'wydatki stałe', 'wydatków stałych')}`)
+      toast(tr('recurring.detected', { count: n }))
       onChanged()
       bump()
     } catch (e) {
@@ -232,15 +235,13 @@ function Sensitivity({ d, onChanged }: { d: RecurringStats; onChanged: () => voi
   }
   return (
     <details className="rec-settings">
-      <summary className="small muted">⚙ Czułość wykrywania</summary>
+      <summary className="small muted">{tr('recurring.sensitivity')}</summary>
       <div className="rec-settings-body">
         <p className="tiny muted" style={{ margin: 0 }}>
-          Wydatek stały to co najmniej 3 płatności na ten sam rachunek (albo do tego samego odbiorcy) z podobną kwotą, w regularnych odstępach — od
-          tygodnia do roku. Brakujący miesiąc w wyciągach nie przerywa serii. Zmiana tolerancji nie usuwa wykrytych już wydatków stałych —
-          dotyczy nowych serii i przypisywania kolejnych płatności.
+          {tr('recurring.sensitivityHint')}
         </p>
         <label>
-          Odstęp między płatnościami
+          {tr('recurring.interval')}
           <select value={d.interval_tol} disabled={busy} onChange={(e) => void save(Number(e.target.value), d.amount_tol)}>
             {TOLS.map((t) => (
               <option key={t} value={t}>
@@ -250,7 +251,7 @@ function Sensitivity({ d, onChanged }: { d: RecurringStats; onChanged: () => voi
           </select>
         </label>
         <label>
-          Kwota
+          {tr('recurring.amount')}
           <select value={d.amount_tol} disabled={busy} onChange={(e) => void save(d.interval_tol, Number(e.target.value))}>
             {TOLS.map((t) => (
               <option key={t} value={t}>
@@ -260,7 +261,7 @@ function Sensitivity({ d, onChanged }: { d: RecurringStats; onChanged: () => voi
           </select>
         </label>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void save(d.interval_tol, d.amount_tol)}>
-          Wykryj ponownie
+          {tr('recurring.redetect')}
         </button>
       </div>
     </details>
@@ -295,73 +296,69 @@ export function RecurringCard() {
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>↻ Wydatki stałe</h3>
-          <div className="sub">
-            Powtarzające się płatności do tego samego odbiorcy — abonamenty, rachunki, raty. Wykrywane same po każdym imporcie; resztę oznaczysz
-            regułą z opcją „wydatek stały” (Ustawienia → Reguły albo w oknie wydatku).
-          </div>
+          <h3>{tr('recurring.title')}</h3>
+          <div className="sub">{tr('recurring.subtitle')}</div>
         </div>
       </div>
       {d.items.length === 0 && dismissed.length === 0 ? (
-        <Empty title="Nie wykryto jeszcze wydatków stałych">
-          Pojawią się, gdy w historii będą co najmniej 3 regularne płatności z podobną kwotą do tego samego odbiorcy. Możesz też oznaczyć
-          wydatek sam: otwórz transakcję i wybierz <b>↻ Oznacz jako wydatek stały</b> albo zaznacz tę opcję w regule (Ustawienia → Reguły).
+        <Empty title={tr('recurring.empty')}>
+          <Trans i18nKey="recurring.emptyHint" components={{ b: <b /> }} />
           <Sensitivity d={d} onChanged={reload} />
         </Empty>
       ) : (
         <>
           <div className="shop-summary">
             <div>
-              <span className="tiny muted">Miesięcznie</span>
+              <span className="tiny muted">{tr('recurring.monthly')}</span>
               <strong>{money(d.monthly_total)}</strong>
-              <span className="tiny muted">{money(d.yearly_total)} rocznie</span>
+              <span className="tiny muted">{tr('recurring.perYearShort', { amount: money(d.yearly_total) })}</span>
             </div>
             <div>
-              <span className="tiny muted">Aktywne</span>
+              <span className="tiny muted">{tr('recurring.active')}</span>
               <strong>{d.active_count}</strong>
-              <span className="tiny muted">{d.ended_count ? `${d.ended_count} zakończone` : 'bez zakończonych'}</span>
+              <span className="tiny muted">{d.ended_count ? tr('recurring.endedCount', { count: d.ended_count }) : tr('recurring.noEnded')}</span>
             </div>
             <div>
-              <span className="tiny muted">W tym okresie</span>
+              <span className="tiny muted">{tr('recurring.inPeriod')}</span>
               <strong>{money(d.period_total)}</strong>
-              <span className="tiny muted">średnio {money(d.avg_monthly)} / mies.</span>
+              <span className="tiny muted">{tr('recurring.avgPerMonth', { amount: money(d.avg_monthly) })}</span>
             </div>
             <div>
-              <span className="tiny muted">Udział w wydatkach</span>
+              <span className="tiny muted">{tr('recurring.share')}</span>
               <strong>{d.share === null ? '—' : pct(d.share, 0)}</strong>
-              <span className="tiny muted">zmienne: {money(Math.max(0, d.period_expense - d.period_total))}</span>
+              <span className="tiny muted">{tr('recurring.variableAmount', { amount: money(Math.max(0, d.period_expense - d.period_total)) })}</span>
             </div>
           </div>
           {multiMonth && (
-            <ResponsiveContainer width="100%" height={200}>
+            <ChartBox h={200}>
               <BarChart data={chart} margin={{ left: 0, right: 6, top: 6 }}>
                 <CartesianGrid vertical={false} stroke="var(--grid)" />
                 <XAxis dataKey="label" {...axis} minTickGap={12} />
                 <YAxis tickFormatter={moneyShort} {...axis} width={46} />
                 <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(_, p) => (p?.[0] ? monthLabel(String(p[0].payload.month), true) : '')} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="fixed" name="Stałe" stackId="e" fill="var(--accent)" maxBarSize={38} />
-                <Bar dataKey="variable" name="Zmienne" stackId="e" fill="color-mix(in srgb, var(--expense) 55%, transparent)" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                <Bar dataKey="fixed" name={tr('recurring.fixed')} stackId="e" fill="var(--accent)" maxBarSize={38} />
+                <Bar dataKey="variable" name={tr('recurring.variable')} stackId="e" fill="color-mix(in srgb, var(--expense) 55%, transparent)" radius={[6, 6, 0, 0]} maxBarSize={38} />
               </BarChart>
-            </ResponsiveContainer>
+            </ChartBox>
           )}
           <div className="chips shop-sort">
             {(
               [
-                ['active', 'Aktywne', active.length],
-                ['ended', 'Zakończone', ended.length],
-                ['dismissed', 'Odrzucone', dismissed.length],
-              ] as [Show, string, number][]
+                ['active', active.length],
+                ['ended', ended.length],
+                ['dismissed', dismissed.length],
+              ] as [Show, number][]
             )
-              .filter(([id, , n]) => id === 'active' || n > 0)
-              .map(([id, label, n]) => (
+              .filter(([id, n]) => id === 'active' || n > 0)
+              .map(([id, n]) => (
                 <button key={id} className={`chip-btn ${show === id ? 'active' : ''}`} onClick={() => setShow(id)}>
-                  {label} <span className="count">{n}</span>
+                  {tr(`recurring.show.${id}`)} <span className="count">{n}</span>
                 </button>
               ))}
           </div>
           {list.length === 0 ? (
-            <Empty title={show === 'active' ? 'Brak aktywnych wydatków stałych' : 'Brak pozycji'} />
+            <Empty title={show === 'active' ? tr('recurring.noActive') : tr('recurring.noItems')} />
           ) : (
             <ul className="shop-stats">
               {list.map((r) => {
@@ -380,12 +377,12 @@ export function RecurringCard() {
                           className="btn btn-ghost btn-sm"
                           onClick={async () => {
                             await api.restoreRecurring(r.id)
-                            toast('Przywrócono wydatek stały')
+                            toast(tr('recurring.restored'))
                             reload()
                             bump()
                           }}
                         >
-                          Przywróć
+                          {tr('recurring.restore')}
                         </button>
                         <span />
                       </div>
@@ -398,8 +395,8 @@ export function RecurringCard() {
                             </span>
                             <strong className="truncate">{r.name}</strong>
                             {r.rule_id && (
-                              <span className="trend-badge" title={`Z reguły „${r.rule_pattern ?? ''}”`}>
-                                reguła
+                              <span className="trend-badge" title={tr('recurring.fromRuleTitle', { pattern: r.rule_pattern ?? '' })}>
+                                {tr('recurring.ruleBadge')}
                               </span>
                             )}
                           </div>
@@ -414,7 +411,7 @@ export function RecurringCard() {
                         </div>
                         <span className="num">
                           <strong>{money(r.amount, r.currency)}</strong>
-                          <span className="tiny muted">{money(r.monthly)} / mies.</span>
+                          <span className="tiny muted">{tr('recurring.perMonth', { amount: money(r.monthly) })}</span>
                         </span>
                         <span className={`chev ${isOpen ? 'up' : ''}`} aria-hidden>
                           ▾

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Trans } from 'react-i18next'
 import { api } from '../api'
 import { useData, usePeriod, useToast } from '../context'
-import { fmtAccount, fmtDate, iso, money, PALETTE, today } from '../format'
+import { fmtAccount, fmtDate, iso, money, num, PALETTE, today } from '../format'
+import { currentLang, t as tr } from '../i18n'
+import { reasonLabel } from '../i18n/reasons'
 import type { DuplicateHit, RefundCandidate, Transaction, TransactionType } from '../types'
 import { AccountOptions } from './AccountOptions'
 import { AccountSelect } from './AccountSelect'
@@ -14,16 +17,15 @@ import { ErrorBox, Modal, shopLabel } from './ui'
 
 type Kind = 'expense' | 'income' | 'own'
 
-const KINDS: { id: Kind; label: string; hint: string }[] = [
-  { id: 'expense', label: 'Wydatek', hint: '' },
-  { id: 'income', label: 'Wpływ', hint: '' },
-  { id: 'own', label: 'Własny', hint: 'przelew między Twoimi rachunkami i celami' },
-]
+const KINDS: Kind[] = ['expense', 'income', 'own']
 
 const kindOf = (t: TransactionType): Kind => (t === 'expense' || t === 'income' ? t : 'own')
 const parseAmount = (v: string) => Number(v.replace(/\s/g, '').replace(',', '.'))
-const fmtInput = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
-const curLabel = (c: string) => (c === 'PLN' ? 'zł' : c)
+const fmtInput = (v: number) => {
+  const s = String(Math.round(v * 100) / 100)
+  return currentLang() === 'pl' ? s.replace('.', ',') : s
+}
+const curLabel = (c: string) => (c === 'PLN' ? tr('txForm.currencyPLN') : c)
 
 const yesterday = () => {
   const d = new Date()
@@ -81,7 +83,7 @@ function EndpointSelect({ value, onChange, label, exclude }: { value: Endpoint; 
     <label>
       {label}
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">— wybierz —</option>
+        <option value="">{tr('txForm.pick')}</option>
         <AccountOptions
           accounts={accs}
           valueFor={(a) => ep('a', a.id)}
@@ -89,7 +91,7 @@ function EndpointSelect({ value, onChange, label, exclude }: { value: Endpoint; 
           labelOf={(a) => `${a.name}${a.balance_known ? ` · ${money(a.balance, a.currency)}` : ''}`}
         />
         {gs.length > 0 && (
-          <optgroup label="Cele oszczędnościowe">
+          <optgroup label={tr('txForm.savingsGoals')}>
             {gs.map((g) => (
               <option key={g.id} value={ep('g', g.id)} disabled={ep('g', g.id) === exclude}>
                 ◎ {g.name} · {money(g.balance)}
@@ -133,7 +135,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
   const [shopId, setShopId] = useState<number | null>(initial?.shop_id ?? null)
   // zwrot: wpływ powiązany z wcześniejszym wydatkiem (kategoria jak w wydatku, w statystykach pomniejsza wydatek)
   const [refundOf, setRefundOf] = useState<{ id: number; label: string } | null>(
-    initial?.refund_of_id ? { id: initial.refund_of_id, label: initial.refund_of_label ?? 'wydatek' } : null,
+    initial?.refund_of_id ? { id: initial.refund_of_id, label: initial.refund_of_label ?? tr('txForm.expenseFallback') } : null,
   )
   const [picking, setPicking] = useState(false)
   const [refundDismissed, setRefundDismissed] = useState(false)
@@ -205,7 +207,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
   const catKind = kind === 'income' ? 'income' : 'expense'
   const kindCats = categories.filter((c) => c.kind === catKind)
   const refund = kind === 'income' ? refundOf : null
-  const shopChoices = [...shops].sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  const shopChoices = [...shops].sort((a, b) => a.name.localeCompare(b.name, currentLang()))
 
   // zapytanie o kandydatów na wydatek zwrotu (tylko dla wpływu z kwotą)
   const refundQuery: RefundQuery | null =
@@ -285,14 +287,14 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
     e?.preventDefault()
     setError(null)
     const value = parseAmount(amount)
-    if (!Number.isFinite(value) || value <= 0) return setError('Wpisz kwotę większą od zera')
+    if (!Number.isFinite(value) || value <= 0) return setError(tr('txForm.errAmount'))
     const toValue = crossCurrency && toAmount.trim() ? parseAmount(toAmount) : null
-    if (toValue !== null && (!Number.isFinite(toValue) || toValue <= 0)) return setError(`Wpisz kwotę w ${toCur} większą od zera albo zostaw pole puste`)
+    if (toValue !== null && (!Number.isFinite(toValue) || toValue <= 0)) return setError(tr('txForm.errToAmount', { currency: toCur }))
     setBusy(true)
     try {
       if (kind === 'own') {
-        if (!from || !to) return setError('Wybierz, z którego rachunku (lub celu) i na który przelewasz')
-        if (from === to) return setError('Wybierz dwa różne rachunki lub cele')
+        if (!from || !to) return setError(tr('txForm.errEndpoints'))
+        if (from === to) return setError(tr('txForm.errSameEndpoints'))
         const f = parseEp(from)
         const t = parseEp(to)
         if (!editing && !force && f.account) {
@@ -313,7 +315,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
         if (editing && initial?.id) await api.updateTransfer(initial.id, body)
         else await api.createTransfer(body)
         rememberAccount(f.account ?? t.account)
-        toast(editing ? 'Zapisano przelew' : 'Dodano przelew własny')
+        toast(editing ? tr('txForm.savedTransfer') : tr('txForm.addedTransfer'))
       } else {
         const payload = {
           date,
@@ -338,10 +340,10 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
         if (editing && initial?.id) {
           const r = await api.updateTransaction(initial.id, payload)
           if (r.proposal) proposals.show([{ ...r.proposal, transaction_id: initial.id }])
-          else toast('Zapisano zmiany')
+          else toast(tr('txForm.savedChanges'))
         } else {
           await api.createTransaction(payload)
-          toast(refund ? 'Dodano zwrot' : 'Dodano transakcję')
+          toast(refund ? tr('txForm.addedRefund') : tr('txForm.addedTx'))
         }
         rememberAccount(accountId)
       }
@@ -356,7 +358,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
 
   // wydatek stały (tylko przy edycji zapisanego wydatku)
   const [rec, setRec] = useState<{ id: number; name: string } | null>(
-    initial?.recurring_id ? { id: initial.recurring_id, name: initial.recurring_name ?? 'wydatek stały' } : null,
+    initial?.recurring_id ? { id: initial.recurring_id, name: initial.recurring_name ?? tr('txForm.recurringFallback') } : null,
   )
   const [markOpen, setMarkOpen] = useState(false)
   const canRecur = editing && initType === 'expense' && kind === 'expense'
@@ -365,7 +367,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
     if (!rec || !initial?.id) return
     try {
       await api.excludeFromRecurring(rec.id, initial.id)
-      toast(`Odpięto od „${rec.name}” — to teraz zwykły wydatek`)
+      toast(tr('txForm.unpinned', { name: rec.name }))
       setRec(null)
       bump()
     } catch (err) {
@@ -374,10 +376,10 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
   }
 
   async function remove() {
-    const both = initial?.pair_id ? ' Jeśli druga strona przelewu została wpisana ręcznie, zostanie usunięta razem z nią.' : ''
-    if (!initial?.id || !confirm(`Usunąć tę transakcję?${both}`)) return
+    const both = initial?.pair_id ? tr('txForm.deleteBoth') : ''
+    if (!initial?.id || !confirm(`${tr('txForm.deleteConfirm')}${both}`)) return
     await api.deleteTransaction(initial.id)
-    toast('Usunięto transakcję')
+    toast(tr('txForm.deleted'))
     bump()
     onDone()
   }
@@ -385,17 +387,17 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
   return (
     <>
     <form onSubmit={submit} className="form">
-      <div className="segmented" role="radiogroup" aria-label="Rodzaj">
+      <div className="segmented" role="radiogroup" aria-label={tr('txForm.kindAria')}>
         {KINDS.map((k) => (
           <button
             type="button"
-            key={k.id}
+            key={k}
             role="radio"
-            aria-checked={kind === k.id}
-            title={k.hint || undefined}
-            className={`seg seg-${k.id === 'own' ? 'transfer' : k.id} ${kind === k.id ? 'active' : ''}`}
+            aria-checked={kind === k}
+            title={k === 'own' ? tr('txForm.ownHint') : undefined}
+            className={`seg seg-${k === 'own' ? 'transfer' : k} ${kind === k ? 'active' : ''}`}
             onClick={() => {
-              setKind(k.id)
+              setKind(k)
               setCategoryId(null)
               setDupes(null)
               setPicking(false)
@@ -403,8 +405,8 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
               setSuggestion(null)
             }}
           >
-            {k.id === 'own' ? '⇄ ' : ''}
-            {k.label}
+            {k === 'own' ? '⇄ ' : ''}
+            {tr(`txForm.kind.${k}`)}
           </button>
         ))}
       </div>
@@ -418,13 +420,13 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
             setAmount(e.target.value.replace(/[^\d,.\s]/g, ''))
             setDupes(null)
           }}
-          placeholder="0,00"
-          aria-label="Kwota"
+          placeholder={tr('txForm.amountPlaceholder')}
+          aria-label={tr('txForm.amount')}
         />
         {kind === 'own' ? (
           <span className="cur">{curLabel(shownCur)}</span>
         ) : (
-          <select className="cur cur-select" value={currency} onChange={(e) => (setCurrency(e.target.value), setDupes(null))} aria-label="Waluta">
+          <select className="cur cur-select" value={currency} onChange={(e) => (setCurrency(e.target.value), setDupes(null))} aria-label={tr('txForm.currency')}>
             {currencyChoices.map((c) => (
               <option key={c} value={c}>
                 {curLabel(c)}
@@ -433,49 +435,48 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
           </select>
         )}
       </label>
-      {plnPreview !== null && <div className="amount-pln small muted">≈ {money(plnPreview)} wg kursu {String(rateOf(shownCur)).replace('.', ',')} zł</div>}
+      {plnPreview !== null && <div className="amount-pln small muted">{tr('txForm.plnPreview', { amount: money(plnPreview), rate: num(rateOf(shownCur) ?? 1, 6) })}</div>}
       {shownCur !== 'PLN' && rateOf(shownCur) === null && (
-        <div className="amount-pln small muted">Brak kursu {shownCur} — ustaw go w Ustawienia → Waluty (do tego czasu 1:1).</div>
+        <div className="amount-pln small muted">{tr('txForm.noRate', { currency: shownCur })}</div>
       )}
 
       <label>
-        Opis {kind === 'own' && <span className="muted">(opcjonalnie)</span>}
+        {tr('txForm.description')} {kind === 'own' && <span className="muted">{tr('txForm.optional')}</span>}
         <input
           value={description}
           onChange={(e) => {
             setDescription(e.target.value)
             setDupes(null)
           }}
-          placeholder={kind === 'own' ? 'np. Na wakacje' : 'np. Zakupy w Lidlu'}
+          placeholder={kind === 'own' ? tr('txForm.descOwnPlaceholder') : tr('txForm.descPlaceholder')}
         />
       </label>
 
       {kind === 'own' ? (
         <div className="own-transfer">
-          <EndpointSelect label="Z" value={from} onChange={(v) => setEndpoints([v, to])} exclude={to} />
-          <button type="button" className="icon-btn own-swap" onClick={() => setEndpoints([to, from])} aria-label="Zamień kierunek" title="Zamień kierunek">
+          <EndpointSelect label={tr('txForm.from')} value={from} onChange={(v) => setEndpoints([v, to])} exclude={to} />
+          <button type="button" className="icon-btn own-swap" onClick={() => setEndpoints([to, from])} aria-label={tr('txForm.swap')} title={tr('txForm.swap')}>
             ⇅
           </button>
-          <EndpointSelect label="Na" value={to} onChange={(v) => setEndpoints([from, v])} exclude={from} />
+          <EndpointSelect label={tr('txForm.to')} value={to} onChange={(v) => setEndpoints([from, v])} exclude={from} />
           {crossCurrency && (
             <label style={{ gridColumn: '1 / -1' }}>
-              Wpłynęło na rachunek docelowy ({toCur}) <span className="muted">(opcjonalnie — puste = wg kursu)</span>
+              {tr('txForm.received', { currency: toCur })} <span className="muted">{tr('txForm.receivedHint')}</span>
               <input
                 inputMode="decimal"
                 value={toAmount}
                 onChange={(e) => setToAmount(e.target.value.replace(/[^\d,.\s]/g, ''))}
-                placeholder={autoToAmount !== null ? `≈ ${fmtInput(autoToAmount)}` : '0,00'}
+                placeholder={autoToAmount !== null ? `≈ ${fmtInput(autoToAmount)}` : tr('txForm.amountPlaceholder')}
               />
             </label>
           )}
           <p className="hint small muted" style={{ gridColumn: '1 / -1', margin: 0 }}>
-            Cele oszczędnościowe działają jak rachunki oszczędnościowe. Przelew między dwoma rachunkami zapisuje się po obu stronach (wypływ i wpływ), więc salda
-            obu rachunków się zgadzają, a przelew nie jest wydatkiem ani wpływem.
+            {tr('txForm.ownNote')}
           </p>
         </div>
       ) : (
           <label>
-            Rachunek
+            {tr('common.account')}
             <AccountSelect
               value={accountId}
               onChange={(id) => {
@@ -484,23 +485,23 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
                 // kwotę wpisuje się w walucie konta (np. Revolut EUR → €)
                 if (id) setCurrency(accCurrency(id))
               }}
-              emptyLabel="— nie przypisano —"
+              emptyLabel={tr('txForm.notAssigned')}
             />
           </label>
       )}
 
       <div>
         <div className="small muted" style={{ marginBottom: 8 }}>
-          Data
+          {tr('txForm.date')}
         </div>
         <div className="date-row">
           <button type="button" className={`chip-btn ${date === today() ? 'active' : ''}`} onClick={() => (setDate(today()), setDupes(null))}>
-            Dziś
+            {tr('txForm.today')}
           </button>
           <button type="button" className={`chip-btn ${date === yesterday() ? 'active' : ''}`} onClick={() => (setDate(yesterday()), setDupes(null))}>
-            Wczoraj
+            {tr('txForm.yesterday')}
           </button>
-          <input type="date" value={date} onChange={(e) => (setDate(e.target.value), setDupes(null))} required aria-label="Data" />
+          <input type="date" value={date} onChange={(e) => (setDate(e.target.value), setDupes(null))} required aria-label={tr('txForm.date')} />
         </div>
       </div>
 
@@ -512,9 +513,9 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
                 <div className="refund-chip" role="status">
                   <span aria-hidden>↩</span>
                   <span className="truncate">
-                    <span className="muted">Zwrot za:</span> {refund.label}
+                    <span className="muted">{tr('txForm.refundFor')}</span> {refund.label}
                   </span>
-                  <button type="button" className="icon-btn" onClick={() => setRefundOf(null)} aria-label="To nie jest zwrot" title="To nie jest zwrot">
+                  <button type="button" className="icon-btn" onClick={() => setRefundOf(null)} aria-label={tr('txForm.notRefund')} title={tr('txForm.notRefund')}>
                     ✕
                   </button>
                 </div>
@@ -525,15 +526,21 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
                   {strongCandidate && (
                     <div className="refund-suggest small">
                       <span>
-                        Czy to zwrot za <b>{strongCandidate.transaction.counterparty || strongCandidate.transaction.description || 'wydatek'}</b> z{' '}
-                        {fmtDate(strongCandidate.transaction.date)}?
+                        <Trans
+                          i18nKey="txForm.isRefundFor"
+                          values={{
+                            name: strongCandidate.transaction.counterparty || strongCandidate.transaction.description || tr('txForm.expenseFallback'),
+                            date: fmtDate(strongCandidate.transaction.date),
+                          }}
+                          components={{ b: <b /> }}
+                        />
                       </span>
                       <span className="row">
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => linkRefund(strongCandidate)}>
-                          Tak, powiąż
+                          {tr('txForm.yesLink')}
                         </button>
                         <button type="button" className="btn btn-ghost btn-sm" data-nodirty onClick={() => setRefundDismissed(true)}>
-                          Nie
+                          {tr('txForm.no')}
                         </button>
                       </span>
                     </div>
@@ -543,10 +550,10 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
                     className="btn btn-text refund-toggle"
                     data-nodirty
                     disabled={!refundQuery}
-                    title={refundQuery ? undefined : 'Najpierw wpisz kwotę'}
+                    title={refundQuery ? undefined : tr('txForm.enterAmountFirst')}
                     onClick={() => setPicking(true)}
                   >
-                    ↩ To zwrot za wydatek…
+                    {tr('txForm.refundToggle')}
                   </button>
                 </>
               )}
@@ -555,21 +562,20 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
           {kind === 'expense' && initial?.refunded ? (
             <div className="refund-chip small" role="status">
               <span aria-hidden>↩</span>
-              <span>Z tego wydatku wróciło już {money(initial.refunded)} zwrotem — w statystykach liczy się tylko reszta.</span>
+              <span>{tr('txForm.alreadyRefunded', { amount: money(initial.refunded) })}</span>
             </div>
           ) : null}
           {refund ? (
             <p className="hint small muted" style={{ margin: 0 }}>
-              Zwrot dostaje kategorię wydatku i w statystykach pomniejsza ten wydatek — nie liczy się jako wpływ.
+              {tr('txForm.refundNote')}
             </p>
           ) : (
           <div>
             <div className="label small muted" style={{ marginBottom: 8 }}>
-              Kategoria
+              {tr('common.category')}
               {suggestion && suggestion.category_id === categoryId && (
                 <span className="cat-suggest" title={suggestion.reason ?? undefined}>
-                  {' '}
-                  · podpowiedź{suggestion.reason ? ` (${suggestion.reason})` : ''} — możesz zmienić
+                  {tr('txForm.suggestion', { reason: suggestion.reason ? ` (${reasonLabel(suggestion.reason)})` : '' })}
                 </span>
               )}
             </div>
@@ -592,14 +598,14 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
               ))}
               {newCat === null ? (
                 <button type="button" className="pick pick-new" onClick={() => setNewCat('')}>
-                  ＋ Nowa kategoria
+                  {tr('txForm.newCategory')}
                 </button>
               ) : (
                 <input
                   className="pick-input"
                   autoFocus
                   value={newCat}
-                  placeholder="Nazwa i Enter"
+                  placeholder={tr('txForm.newCategoryPlaceholder')}
                   onChange={(e) => setNewCat(e.target.value)}
                   onKeyDown={createCategory}
                   onBlur={() => createCategory()}
@@ -613,31 +619,31 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
 
       {!more ? (
         <button type="button" className="btn btn-text more-toggle" data-nodirty onClick={() => setMore(true)}>
-          ＋ Dodatkowe ({kind === 'own' ? 'notatka' : refund ? 'kontrahent, notatka' : 'kontrahent, sklep, notatka'})
-          {kind !== 'own' && (counterparty || shopId !== null) ? ' · uzupełnione' : ''}
+          {kind === 'own' ? tr('txForm.moreOwn') : refund ? tr('txForm.moreRefund') : tr('txForm.more')}
+          {kind !== 'own' && (counterparty || shopId !== null) ? tr('txForm.filled') : ''}
         </button>
       ) : (
         <fieldset className="more-box">
           <legend className="small muted">
-            Dodatkowe{' '}
+            {tr('txForm.extra')}{' '}
             <button type="button" className="btn btn-text btn-sm" data-nodirty onClick={() => setMore(false)}>
-              zwiń
+              {tr('txForm.collapse')}
             </button>
           </legend>
           {kind !== 'own' && (
             <label>
-              {kind === 'income' ? 'Od kogo (źródło wpływu)' : 'Kontrahent'}
-              <input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} placeholder="np. ACME sp. z o.o." />
-              <span className="field-hint">Na tej podstawie aplikacja zapamiętuje kategorię dla kolejnych transakcji z tego źródła.</span>
+              {kind === 'income' ? tr('txForm.incomeSource') : tr('txForm.counterparty')}
+              <input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} placeholder={tr('txForm.counterpartyPlaceholder')} />
+              <span className="field-hint">{tr('txForm.counterpartyHint')}</span>
             </label>
           )}
           {kind !== 'own' && !refund && shopChoices.length > 0 && (
               <label>
-                Sklep <span className="muted">(opcjonalnie)</span>
+                {tr('txForm.shop')} <span className="muted">{tr('txForm.optional')}</span>
                 <span className="shop-row">
-                  <select value={shopId ?? ''} onChange={(e) => pickShop(Number(e.target.value))} aria-label="Sklep">
+                  <select value={shopId ?? ''} onChange={(e) => pickShop(Number(e.target.value))} aria-label={tr('txForm.shop')}>
                     <option value="" disabled hidden>
-                      — wybierz sklep —
+                      {tr('txForm.pickShop')}
                     </option>
                     {shopChoices.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -646,7 +652,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
                     ))}
                   </select>
                   {shopId !== null && (
-                    <button type="button" className="icon-btn" onClick={() => setShopId(null)} aria-label="Wyczyść sklep" title="Wyczyść">
+                    <button type="button" className="icon-btn" onClick={() => setShopId(null)} aria-label={tr('txForm.clearShop')} title={tr('common.clear')}>
                       ✕
                     </button>
                   )}
@@ -654,7 +660,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
               </label>
             )}
           <label>
-            Notatka
+            {tr('txForm.note')}
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
           </label>
         </fieldset>
@@ -664,12 +670,12 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
         <div className="alert small">
           {initial.title && (
             <div>
-              <span className="muted">Tytuł z wyciągu:</span> {initial.title}
+              <span className="muted">{tr('txForm.statementTitle')}</span> {initial.title}
             </div>
           )}
           {initial.counterparty_account && (
             <div>
-              <span className="muted">Rachunek kontrahenta:</span> {fmtAccount(initial.counterparty_account)}
+              <span className="muted">{tr('txForm.counterpartyAccount')}</span> {fmtAccount(initial.counterparty_account)}
             </div>
           )}
         </div>
@@ -677,13 +683,13 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
 
       {dupes && (
         <div className="dupe-warn" role="alert" ref={dupeRef}>
-          <div className="strong">To prawdopodobnie duplikat — podobna transakcja już istnieje:</div>
+          <div className="strong">{tr('txForm.dupeTitle')}</div>
           <ul>
             {dupes.map((h) => (
               <li key={h.transaction.id}>
                 <div className="dupe-line">
                   <span className="tiny muted nowrap">{fmtDate(h.transaction.date)}</span>
-                  <span className="truncate">{h.transaction.counterparty || h.transaction.description || '(brak opisu)'}</span>
+                  <span className="truncate">{h.transaction.counterparty || h.transaction.description || tr('common.noDescription')}</span>
                   <span className="amount small">{h.transaction.currency !== 'PLN' && h.transaction.amount_orig != null ? money(h.transaction.amount_orig, h.transaction.currency) : money(h.transaction.amount)}</span>
                 </div>
                 <div className="tiny muted">
@@ -696,10 +702,10 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
           </ul>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => submit(undefined, true)}>
-              Dodaj mimo to
+              {tr('txForm.addAnyway')}
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
-              Nie dodawaj
+              {tr('txForm.dontAdd')}
             </button>
           </div>
         </div>
@@ -710,19 +716,19 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
           {rec ? (
             <>
               <span>
-                ↻ Wydatek stały: <strong>{rec.name}</strong>
+                {tr('txForm.recurring')} <strong>{rec.name}</strong>
               </span>
               <span className="spacer" />
-              <button type="button" className="btn btn-text btn-sm" onClick={unpinRecurring} title="To jednorazowy wydatek — nie należy do tego wydatku stałego">
-                Odepnij
+              <button type="button" className="btn btn-text btn-sm" onClick={unpinRecurring} title={tr('txForm.unpinTitle')}>
+                {tr('txForm.unpin')}
               </button>
             </>
           ) : (
             <>
-              <span className="muted">Powtarza się regularnie?</span>
+              <span className="muted">{tr('txForm.repeats')}</span>
               <span className="spacer" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMarkOpen(true)}>
-                ↻ Oznacz jako wydatek stały
+                {tr('txForm.markRecurring')}
               </button>
             </>
           )}
@@ -733,27 +739,27 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
         <div className="sheet-actions">
           {editing && (
             <button type="button" className="btn btn-danger" onClick={remove}>
-              Usuń
+              {tr('common.delete')}
             </button>
           )}
           <button className="btn btn-primary btn-lg" style={{ flex: 1 }} disabled={busy}>
-            {busy ? 'Zapisywanie…' : editing ? 'Zapisz zmiany' : kind === 'own' ? 'Przelej' : 'Dodaj'}
+            {busy ? tr('common.saving') : editing ? tr('txForm.saveChanges') : kind === 'own' ? tr('txForm.sendTransfer') : tr('common.add')}
           </button>
         </div>
       )}
     </form>
     {markOpen && initial?.id && (
       <RuleForm
-        title="Reguła wydatku stałego"
+        title={tr('txForm.recurringRuleTitle')}
         initial={recurringRuleDraft({ ...initial, category_id: categoryId ?? initial.category_id })}
         onClose={() => setMarkOpen(false)}
         onSaved={async () => {
           // reguła z opcją „wydatek stały” od razu przypisała pasujące wydatki — także ten
           const t = await api.transaction(initial.id!).catch(() => null)
           if (t?.recurring_id) {
-            setRec({ id: t.recurring_id, name: t.recurring_name ?? 'wydatek stały' })
-            toast(`Dodano regułę — „${t.recurring_name ?? 'wydatek stały'}” to teraz wydatek stały. Kolejne pasujące wydatki przypiszę same.`)
-          } else toast('Dodano regułę, ale ten wydatek do niej nie pasuje — sprawdź wzorzec reguły.')
+            setRec({ id: t.recurring_id, name: t.recurring_name ?? tr('txForm.recurringFallback') })
+            toast(tr('txForm.ruleAddedRecurring', { name: t.recurring_name ?? tr('txForm.recurringFallback') }))
+          } else toast(tr('txForm.ruleAddedNoMatch'))
         }}
       />
     )}
@@ -764,7 +770,7 @@ export function TransactionEditor({ initial, onDone }: { initial?: Partial<Trans
 /** Okno edycji istniejącej transakcji. */
 export function TransactionForm({ initial, onClose, onSaved }: { initial?: Partial<Transaction>; onClose: () => void; onSaved: () => void }) {
   return (
-    <Modal title={initial?.id ? 'Transakcja' : 'Nowa transakcja'} onClose={onClose} guard>
+    <Modal title={initial?.id ? tr('txForm.titleEdit') : tr('txForm.titleNew')} onClose={onClose} guard>
       <TransactionEditor initial={initial} onDone={onSaved} />
     </Modal>
   )

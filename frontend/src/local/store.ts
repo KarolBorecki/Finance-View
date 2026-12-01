@@ -475,7 +475,7 @@ function parse(text: string | null): DB | null {
 export interface StorageInfo {
   opfs: boolean
   idb: boolean
-  /** aplikacja z Xcode: kopia w folderze Dokumenty (widoczna w Plikach) */
+  /** aplikacja natywna: kopia w pliku (iOS: folder Dokumenty, widoczny w Plikach; Android: pamięć aplikacji) */
   native: boolean
   persisted: boolean | null
   savedAt: string | null

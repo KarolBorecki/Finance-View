@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useTranslation } from 'react-i18next'
+import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtDate, money, moneyShort, monthLabel, pct, today } from '../format'
+import { t } from '../i18n'
 import type { CategoryKind, CategoryStatsRow } from '../types'
-import { Empty } from './ui'
+import { ChartBox, Empty } from './ui'
 
 type Mode = 'amount' | 'deviation'
 type Unit = 'month' | 'week'
@@ -23,9 +25,9 @@ function coveredDays(first: string, last: string, from: string, to: string): num
 const UNITS = {
   month: {
     smooth: [1, 3, 6, 12],
-    smoothLabel: (n: number) => (n === 1 ? 'Co miesiąc' : `Śr. ${n} mies.`),
+    smoothLabel: (n: number) => (n === 1 ? t('trends.everyMonth') : t('trends.avgMonths', { count: n })),
     recent: 3,
-    per: 'mies.',
+    per: () => t('trends.perMonth'),
     span: (k: string) => {
       const [y, m] = k.split('-').map(Number)
       return [`${k}-01`, iso(Date.UTC(y, m, 0))] as const
@@ -33,20 +35,20 @@ const UNITS = {
     full: () => DAYS_PER_MONTH,
     label: (k: string) => monthLabel(k),
     fullLabel: (k: string) => monthLabel(k, true),
-    note: (n: number) => (n === 1 ? 'Kwota w każdym miesiącu' : `Średnia z ostatnich ${n} miesięcy`),
-    partial: 'niepełne miesiące przeliczone na pełny miesiąc',
+    note: (n: number) => (n === 1 ? t('trends.noteMonth1') : t('trends.noteMonthN', { count: n })),
+    partial: () => t('trends.partialMonth'),
   },
   week: {
     smooth: [1, 4, 8, 13],
-    smoothLabel: (n: number) => (n === 1 ? 'Co tydzień' : `Śr. ${n} tyg.`),
+    smoothLabel: (n: number) => (n === 1 ? t('trends.everyWeek') : t('trends.avgWeeks', { count: n })),
     recent: 4,
-    per: 'tydz.',
+    per: () => t('trends.perWeek'),
     span: (k: string) => [k, iso(utc(k) + 6 * 86400000)] as const,
     full: () => 7,
     label: (k: string) => `${k.slice(8, 10)}.${k.slice(5, 7)}`,
-    fullLabel: (k: string) => `tydzień ${fmtDate(k)} – ${fmtDate(iso(utc(k) + 6 * 86400000))}`,
-    note: (n: number) => (n === 1 ? 'Kwota w każdym tygodniu (od poniedziałku)' : `Średnia z ostatnich ${n} tygodni`),
-    partial: 'niepełne tygodnie na krańcach okresu przeliczone na pełny tydzień',
+    fullLabel: (k: string) => t('trends.weekRange', { from: fmtDate(k), to: fmtDate(iso(utc(k) + 6 * 86400000)) }),
+    note: (n: number) => (n === 1 ? t('trends.noteWeek1') : t('trends.noteWeekN', { count: n })),
+    partial: () => t('trends.partialWeek'),
   },
 } as const
 
@@ -61,6 +63,7 @@ export function CategoryTrends({
   const [unit, setUnit] = useState<Unit>('month')
   const [smoothIdx, setSmoothIdx] = useState(1)
   const [mode, setMode] = useState<Mode>('amount')
+  const { t } = useTranslation()
   const cats = useMemo(() => stats.categories.filter((c) => c.total > 0), [stats])
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(cats.slice(6).map((c) => String(c.category_id))))
   const U = UNITS[unit]
@@ -106,7 +109,7 @@ export function CategoryTrends({
     [rows, keys, mode],
   )
 
-  if (!cats.length) return <Empty title="Brak danych w tym okresie" />
+  if (!cats.length) return <Empty title={t('trends.noDataPeriod')} />
 
   const visible = rows.filter((r) => !hidden.has(r.id))
   const good = kind === 'income' ? 'up' : 'down'
@@ -121,42 +124,42 @@ export function CategoryTrends({
   return (
     <div className="trends">
       <div className="trends-controls">
-        <div className="segmented segmented-sm" role="radiogroup" aria-label="Średnie">
+        <div className="segmented segmented-sm" role="radiogroup" aria-label={t('trends.averages')}>
           <button role="radio" aria-checked={unit === 'month'} className={`seg ${unit === 'month' ? 'active' : ''}`} onClick={() => setUnit('month')}>
-            Miesięczne
+            {t('trends.monthly')}
           </button>
           <button role="radio" aria-checked={unit === 'week'} className={`seg ${unit === 'week' ? 'active' : ''}`} onClick={() => setUnit('week')}>
-            Tygodniowe
+            {t('trends.weekly')}
           </button>
         </div>
-        <div className="segmented segmented-sm" aria-label="Średnia krocząca">
+        <div className="segmented segmented-sm" aria-label={t('trends.movingAvg')}>
           {U.smooth.map((n, i) => (
             <button key={n} className={`seg ${smoothIdx === i ? 'active' : ''}`} onClick={() => setSmoothIdx(i)} disabled={n > 1 && n > keys.length}>
               {U.smoothLabel(n)}
             </button>
           ))}
         </div>
-        <div className="segmented segmented-sm" aria-label="Wartości">
+        <div className="segmented segmented-sm" aria-label={t('trends.values')}>
           <button className={`seg ${mode === 'amount' ? 'active' : ''}`} onClick={() => setMode('amount')}>
-            zł / {U.per}
+            {t('trends.currencyPer', { per: U.per() })}
           </button>
-          <button className={`seg ${mode === 'deviation' ? 'active' : ''}`} onClick={() => setMode('deviation')} title="Odchylenie od średniej kategorii w całym okresie">
-            % od średniej
+          <button className={`seg ${mode === 'deviation' ? 'active' : ''}`} onClick={() => setMode('deviation')} title={t('trends.pctOfAvgTitle')}>
+            {t('trends.pctOfAvg')}
           </button>
         </div>
       </div>
       <div className="chart-note small muted">
-        {U.note(smooth)} · {mode === 'deviation' ? 'w procentach względem średniej kategorii w wybranym okresie' : U.partial}
+        {U.note(smooth)} · {mode === 'deviation' ? t('trends.deviationNote') : U.partial()}
       </div>
       <div className="chips trends-chips">
         <button className="chip-btn" onClick={() => setHidden(new Set())}>
-          Wszystkie
+          {t('common.all')}
         </button>
         <button className="chip-btn" onClick={() => setHidden(new Set(rows.slice(5).map((r) => r.id)))}>
-          Top 5
+          {t('trends.top5')}
         </button>
         <button className="chip-btn" onClick={() => setHidden(new Set(rows.map((r) => r.id)))}>
-          Żadna
+          {t('common.none')}
         </button>
         {rows.map((r) => (
           <button
@@ -177,10 +180,10 @@ export function CategoryTrends({
         ))}
       </div>
       {keys.length < 2 ? (
-        <Empty title={`Wybierz okres dłuższy niż ${unit === 'month' ? 'miesiąc' : 'tydzień'}, żeby zobaczyć zmiany w czasie`} />
+        <Empty title={unit === 'month' ? t('trends.longerMonth') : t('trends.longerWeek')} />
       ) : (
       <>
-      <ResponsiveContainer width="100%" height={300}>
+      <ChartBox h={300}>
         <LineChart data={chartData} margin={{ left: 0, right: 8, top: 6 }}>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey="key" tickFormatter={(k) => U.label(String(k))} {...axis} minTickGap={12} />
@@ -196,16 +199,24 @@ export function CategoryTrends({
             <Line key={r.id} type="monotone" dataKey={r.id} name={r.id} stroke={r.c.color} strokeWidth={2.2} dot={keys.length <= 14 ? { r: 2.5 } : false} />
           ))}
         </LineChart>
-      </ResponsiveContainer>
+      </ChartBox>
 
+      <details className="trends-details">
+        <summary>
+          <span>{t('trends.details')}</span>
+          <span className="chev" aria-hidden>
+            ▾
+          </span>
+        </summary>
+        <div className="trends-details-body">
       <div className="trends-table-wrap table-scroll">
         <table className="trends-table">
           <thead>
             <tr>
-              <th className="sticky-col">Kategoria</th>
-              <th className="num">Średnio</th>
-              <th className="num" title={`Ostatnie ${U.recent} ${unit === 'month' ? 'miesiące' : 'tygodnie'} względem średniej z całego okresu`}>
-                Trend
+              <th className="sticky-col">{t('common.category')}</th>
+              <th className="num">{t('trends.avg')}</th>
+              <th className="num" title={unit === 'month' ? t('trends.trendTitleMonth', { count: U.recent }) : t('trends.trendTitleWeek', { count: U.recent })}>
+                {t('trends.trend')}
               </th>
               {keys.map((k) => (
                 <th key={k} className="num" title={U.fullLabel(k)}>
@@ -222,7 +233,7 @@ export function CategoryTrends({
                     {r.c.icon ?? '●'} {r.c.name}
                   </span>
                 </td>
-                <td className="num strong" title={`średnio na ${unit === 'month' ? 'miesiąc' : 'tydzień'}`}>
+                <td className="num strong" title={unit === 'month' ? t('trends.avgPerMonth') : t('trends.avgPerWeek')}>
                   {money(r.avg)}
                 </td>
                 <td className={`num ${r.trend === null ? '' : (r.trend > 0) === (good === 'up') ? 'pos' : 'neg'}`}>
@@ -238,11 +249,13 @@ export function CategoryTrends({
           </tbody>
         </table>
       </div>
+      <div className="tiny muted">
+        {kind === 'expense' ? t('trends.colorExpense') : t('trends.colorIncome')}
+      </div>
+        </div>
+      </details>
       </>
       )}
-      <div className="tiny muted">
-        Kolor komórki: {kind === 'expense' ? 'czerwony = więcej niż zwykle, zielony = mniej' : 'zielony = więcej niż zwykle, czerwony = mniej'} (względem średniej kategorii).
-      </div>
     </div>
   )
 }

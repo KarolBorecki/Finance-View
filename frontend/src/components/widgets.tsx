@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
+import { Trans } from 'react-i18next'
 import { Link, useNavigate } from 'react-router-dom'
-import { CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, Tooltip, XAxis, YAxis } from 'recharts'
 import { presetRange, useAdd } from '../context'
-import { fmtDate, iso, money, moneyShort, orderAccounts, pct, plural } from '../format'
+import { fmtDate, iso, money, moneyShort, num, orderAccounts, pct } from '../format'
+import { t } from '../i18n'
 import { KPIS, type KpiId } from '../settings'
 import type { Account, CategoryStats, Overview, SavingsGoal } from '../types'
-import { Empty, Kpi, Loading, Progress } from './ui'
+import { ChartBox, Empty, Kpi, Loading, Progress } from './ui'
 
 function change(cur: number, prev: number): number | null {
   if (!prev) return null
@@ -15,7 +17,7 @@ function change(cur: number, prev: number): number | null {
 export function KpiTiles({ o, ids }: { o: Overview; ids: KpiId[] }) {
   const tiles: Record<KpiId, () => ReactNode> = {
     income: () => (
-      <Kpi label={KPIS.income} tone="income" value={money(o.income)} delta={change(o.income, o.previous.income)} hint={`śr. ${money(o.avg_monthly_income)} / mies.`} />
+      <Kpi label={KPIS.income} tone="income" value={money(o.income)} delta={change(o.income, o.previous.income)} hint={t('widgets.avgPerMonth', { amount: money(o.avg_monthly_income) })} />
     ),
     expense: () => (
       <Kpi
@@ -24,7 +26,7 @@ export function KpiTiles({ o, ids }: { o: Overview; ids: KpiId[] }) {
         value={money(o.expense)}
         delta={change(o.expense, o.previous.expense)}
         deltaGoodWhenUp={false}
-        hint={`śr. ${money(o.avg_monthly_expense)} / mies.`}
+        hint={t('widgets.avgPerMonth', { amount: money(o.avg_monthly_expense) })}
       />
     ),
     net_savings: () => (
@@ -33,20 +35,20 @@ export function KpiTiles({ o, ids }: { o: Overview; ids: KpiId[] }) {
         tone="saving"
         value={money(o.net_savings)}
         delta={change(o.net_savings, o.previous.net_savings)}
-        hint={o.savings_rate !== null ? `${pct(o.savings_rate)} wpływów` : undefined}
+        hint={o.savings_rate !== null ? t('widgets.ofIncome', { pct: pct(o.savings_rate) }) : undefined}
       />
     ),
     free_cash: () => (
-      <Kpi label={KPIS.free_cash} value={<span className={o.free_cash < 0 ? 'neg' : ''}>{money(o.free_cash)}</span>} hint="wpływy − wydatki − oszczędności" />
+      <Kpi label={KPIS.free_cash} value={<span className={o.free_cash < 0 ? 'neg' : ''}>{money(o.free_cash)}</span>} hint={t('widgets.freeCashHint')} />
     ),
-    savings_rate: () => <Kpi label={KPIS.savings_rate} tone="saving" value={pct(o.savings_rate)} hint="część wpływów odłożona" />,
-    avg_daily_expense: () => <Kpi label={KPIS.avg_daily_expense} tone="expense" value={money(o.avg_daily_expense)} hint={`${o.days} dni w okresie`} />,
-    avg_monthly_expense: () => <Kpi label={KPIS.avg_monthly_expense} tone="expense" value={money(o.avg_monthly_expense)} hint={`przy ${o.months.toString().replace('.', ',')} mies.`} />,
+    savings_rate: () => <Kpi label={KPIS.savings_rate} tone="saving" value={pct(o.savings_rate)} hint={t('widgets.savingsRateHint')} />,
+    avg_daily_expense: () => <Kpi label={KPIS.avg_daily_expense} tone="expense" value={money(o.avg_daily_expense)} hint={t('widgets.daysInPeriod', { count: o.days })} />,
+    avg_monthly_expense: () => <Kpi label={KPIS.avg_monthly_expense} tone="expense" value={money(o.avg_monthly_expense)} hint={t('widgets.overMonths', { months: num(o.months) })} />,
     transaction_count: () => (
-      <Kpi label={KPIS.transaction_count} value={o.transaction_count} hint={o.uncategorized_count ? `${o.uncategorized_count} bez kategorii` : 'wszystkie skategoryzowane'} />
+      <Kpi label={KPIS.transaction_count} value={o.transaction_count} hint={o.uncategorized_count ? t('widgets.uncategorizedCount', { count: o.uncategorized_count }) : t('widgets.allCategorized')} />
     ),
     transfers: () => (
-      <Kpi label={KPIS.transfers} value={o.transfer_count} hint={`⇄ ${money(o.transfer_out)} wychodzące`} />
+      <Kpi label={KPIS.transfers} value={o.transfer_count} hint={t('widgets.transfersOut', { amount: money(o.transfer_out) })} />
     ),
   }
   return (
@@ -68,12 +70,12 @@ export function Alerts({ o }: { o: Overview }) {
     <div className="alerts-stack">
       {o.uncategorized_count > 0 && (
         <div className="alert alert-info">
-          <strong>{o.uncategorized_count}</strong> {plural(o.uncategorized_count, 'transakcja', 'transakcje', 'transakcji')} bez kategorii. <Link to="/?bez=1">Pokaż je →</Link> Twój wybór zostanie zapamiętany dla podobnych.
+          <Trans i18nKey="widgets.uncategorizedAlert" count={o.uncategorized_count} components={{ b: <strong />, link: <Link to="/?bez=1" /> }} />
         </div>
       )}
       {o.transfer_count > 0 && (
         <p className="muted small transfer-note">
-          ⇄ {o.transfer_count} {plural(o.transfer_count, 'przelew własny', 'przelewy własne', 'przelewów własnych')} pominięto w statystykach
+          {t('widgets.transfersSkipped', { count: o.transfer_count })}
         </p>
       )}
     </div>
@@ -86,10 +88,10 @@ export function Structure({ stats, emptyText }: { stats: CategoryStats | null; e
   if (!items.length) return <Empty title={emptyText} />
   const top = items.slice(0, 7)
   const rest = items.slice(7).reduce((s, c) => s + c.total, 0)
-  const data = [...top.map((c) => ({ name: c.name, value: c.total, color: c.color })), ...(rest ? [{ name: 'Pozostałe', value: rest, color: '#94a3b8' }] : [])]
+  const data = [...top.map((c) => ({ name: c.name, value: c.total, color: c.color })), ...(rest ? [{ name: t('common.rest'), value: rest, color: '#94a3b8' }] : [])]
   return (
     <div className="donut-wrap">
-      <ResponsiveContainer width="100%" height={200}>
+      <ChartBox h={200}>
         <PieChart>
           <Pie data={data} dataKey="value" nameKey="name" innerRadius={58} outerRadius={90} paddingAngle={1} stroke="none" isAnimationActive={false}>
             {data.map((d) => (
@@ -98,7 +100,7 @@ export function Structure({ stats, emptyText }: { stats: CategoryStats | null; e
           </Pie>
           <Tooltip formatter={(v) => money(Number(v))} />
         </PieChart>
-      </ResponsiveContainer>
+      </ChartBox>
       <ul className="legend-list">
         {data.map((d) => (
           <li key={d.name}>
@@ -144,25 +146,25 @@ export function MonthProgress({ daily }: { daily: { date: string; expense: numbe
       <div className="progress-head">
         <div>
           <div className="big-num">{money(now)}</div>
-          <div className="muted small">wydane od początku miesiąca</div>
+          <div className="muted small">{t('widgets.spentSinceMonthStart')}</div>
         </div>
         {diff !== null && (
           <div className={`delta ${diff > 0 ? 'bad' : 'good'}`}>
-            {diff > 0 ? '▲' : '▼'} {pct(Math.abs(diff), 0)} vs ten sam dzień poprz. miesiąca ({money(prevSame)})
+            {diff > 0 ? '▲' : '▼'} {pct(Math.abs(diff), 0)} {t('widgets.vsPrevMonth', { amount: money(prevSame) })}
           </div>
         )}
       </div>
-      <ResponsiveContainer width="100%" height={200}>
+      <ChartBox h={200}>
         <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
           <YAxis tickFormatter={moneyShort} tickLine={false} axisLine={false} fontSize={12} width={52} />
-          <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(d) => `${d}. dzień miesiąca`} />
+          <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(d) => t('widgets.dayOfMonth', { day: d })} />
           <Legend iconType="plainline" wrapperStyle={{ fontSize: 13 }} />
-          <Line type="monotone" dataKey="previous" name="Poprzedni miesiąc" stroke="var(--border-strong)" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />
-          <Line type="monotone" dataKey="current" name="Ten miesiąc" stroke="var(--expense)" strokeWidth={2.5} dot={false} />
+          <Line type="monotone" dataKey="previous" name={t('widgets.prevMonth')} stroke="var(--border-strong)" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls />
+          <Line type="monotone" dataKey="current" name={t('widgets.thisMonth')} stroke="var(--expense)" strokeWidth={2.5} dot={false} />
         </LineChart>
-      </ResponsiveContainer>
+      </ChartBox>
     </>
   )
 }
@@ -172,8 +174,8 @@ export function Budgets({ stats }: { stats: CategoryStats | null }) {
   const items = stats.categories.filter((c) => c.monthly_budget)
   if (!items.length)
     return (
-      <Empty title="Brak budżetów">
-        Ustaw miesięczny budżet przy kategorii w <Link to="/ustawienia?s=kategorie">Ustawieniach</Link>.
+      <Empty title={t('widgets.noBudgets')}>
+        <Trans i18nKey="widgets.noBudgetsHint" components={{ link: <Link to="/ustawienia?s=kategorie" /> }} />
       </Empty>
     )
   const now = new Date()
@@ -196,8 +198,8 @@ export function Budgets({ stats }: { stats: CategoryStats | null }) {
             <Progress value={usage} color={c.color} over={usage > 1} />
             <div className="muted small">
               {usage > 1
-                ? `przekroczono o ${money(c.total - (c.monthly_budget ?? 0))}`
-                : `zostało ${money((c.monthly_budget ?? 0) - c.total)}${usage > elapsed + 0.1 ? ' · wydajesz szybciej niż zakłada budżet' : ''}`}
+                ? t('widgets.overBy', { amount: money(c.total - (c.monthly_budget ?? 0)) })
+                : `${t('widgets.left', { amount: money((c.monthly_budget ?? 0) - c.total) })}${usage > elapsed + 0.1 ? t('widgets.tooFast') : ''}`}
             </div>
           </li>
         )
@@ -211,14 +213,14 @@ export function Goals({ goals }: { goals: SavingsGoal[] }) {
   const active = goals.filter((g) => !g.archived)
   if (!active.length)
     return (
-      <Empty title="Brak celów">
-        <Link to="/ustawienia?s=oszczednosci">Dodaj cel oszczędnościowy</Link>
+      <Empty title={t('widgets.noGoals')}>
+        <Link to="/ustawienia?s=oszczednosci">{t('widgets.addGoal')}</Link>
       </Empty>
     )
   return (
     <ul className="goal-mini">
       {active.map((g) => (
-        <li key={g.id} className="clickable" title="Odłóż na ten cel" onClick={() => add.open({ initial: { type: 'saving_deposit', savings_goal_id: g.id } })}>
+        <li key={g.id} className="clickable" title={t('widgets.saveToGoal')} onClick={() => add.open({ initial: { type: 'saving_deposit', savings_goal_id: g.id } })}>
           <div className="goal-mini-row">
             <span>
               <span className="dot" style={{ background: g.color }} /> {g.name}
@@ -229,7 +231,7 @@ export function Goals({ goals }: { goals: SavingsGoal[] }) {
             <>
               <Progress value={g.progress ?? 0} color={g.color} />
               <div className="muted small">
-                {pct(g.progress ?? 0, 0)} z {money(g.target_amount)}
+                {t('widgets.ofTarget', { pct: pct(g.progress ?? 0, 0), amount: money(g.target_amount) })}
               </div>
             </>
           ) : null}
@@ -246,8 +248,8 @@ export function AccountBalances({ accounts }: { accounts: Account[] }) {
   const active = accounts.filter((a) => !a.archived)
   if (!active.length)
     return (
-      <Empty title="Brak rachunków">
-        <Link to="/ustawienia?s=konta">Dodaj rachunek</Link>, a saldo policzymy z importowanych wyciągów.
+      <Empty title={t('widgets.noAccounts')}>
+        <Trans i18nKey="widgets.noAccountsHint" components={{ link: <Link to="/ustawienia?s=konta" /> }} />
       </Empty>
     )
   // foldery (konta główne) mają saldo = suma subkont, więc do „Razem” liczymy tylko konta z operacjami
@@ -261,7 +263,7 @@ export function AccountBalances({ accounts }: { accounts: Account[] }) {
           key={a.id}
           className={a.parent_id !== null ? 'acc-list-sub' : undefined}
           onClick={() => navigate('/statystyki?widok=konta')}
-          title={a.balance_date ? `Saldo z ${fmtDate(a.balance_date)} + późniejsze operacje` : undefined}
+          title={a.balance_date ? t('widgets.balanceFrom', { date: fmtDate(a.balance_date) }) : undefined}
         >
           <span className="dot" style={{ background: a.color }} />
           <span className="spacer truncate">
@@ -269,8 +271,8 @@ export function AccountBalances({ accounts }: { accounts: Account[] }) {
             {a.name}
           </span>
           {a.is_group ? (
-            <span className="tiny muted" title="Suma rachunków banku wg bieżącego kursu">
-              {a.balance_known ? `razem ≈ ${money(a.balance)}` : 'saldo nieznane'}
+            <span className="tiny muted" title={t('widgets.bankTotalTitle')}>
+              {a.balance_known ? t('widgets.bankTotal', { amount: money(a.balance) }) : t('widgets.balanceUnknown')}
             </span>
           ) : a.balance_known ? (
             <span className="acc-list-amt">
@@ -278,13 +280,13 @@ export function AccountBalances({ accounts }: { accounts: Account[] }) {
               {a.currency && a.currency !== 'PLN' && a.balance_pln !== null && <span className="tiny muted">≈ {money(a.balance_pln)}</span>}
             </span>
           ) : (
-            <span className="tiny muted">saldo nieznane</span>
+            <span className="tiny muted">{t('widgets.balanceUnknown')}</span>
           )}
         </li>
       ))}
       {known.length > 1 && (
         <li className="acc-list-total">
-          <span className="spacer">Razem</span>
+          <span className="spacer">{t('common.total')}</span>
           <span className="amount">{money(total)}</span>
         </li>
       )}

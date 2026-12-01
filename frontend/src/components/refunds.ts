@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t as tr } from '../i18n'
 import { api } from '../api'
 import type { RefundCandidate } from '../types'
 
@@ -15,7 +16,7 @@ export interface RefundQuery {
 /** Etykieta powiązanego wydatku — taka sama jak `refund_of_label` z serwera. */
 export function candidateLabel(c: RefundCandidate): string {
   const t = c.transaction
-  const w = (t.counterparty || t.description || 'wydatek').split(' | ')[0].trim().slice(0, 60) || 'wydatek'
+  const w = (t.counterparty || t.description || tr('txForm.expenseFallback')).split(' | ')[0].trim().slice(0, 60) || tr('txForm.expenseFallback')
   const cents = Math.round(Math.abs(t.amount_orig ?? t.amount) * 100)
   const int = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
   return `${w} · ${t.date.split('-').reverse().join('.')} · ${int},${String(cents % 100).padStart(2, '0')} ${t.currency || 'PLN'}`

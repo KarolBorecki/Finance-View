@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '../i18n'
 import type { Account } from '../types'
 
 /** Opcje listy kont: konta główne (foldery) jako grupy z subkontami w środku.
@@ -66,8 +67,8 @@ export function TransferOptions({
   const orphans = usable.filter((a) => !banks.some((b) => b.id === a.parent_id))
   return (
     <>
-      <optgroup label="⇄ Przelew własny (pomiń w statystykach)">
-        <option value="t:">⇄ Przelew własny — rachunek nieznany</option>
+      <optgroup label={t('accountSelect.ownTransferGroup')}>
+        <option value="t:">{t('accountSelect.ownTransferUnknown')}</option>
         {orphans.map((a) => (
           <option key={a.id} value={`t:${a.id}`}>
             {prefix} {name(a)}
@@ -78,7 +79,7 @@ export function TransferOptions({
         const kids = usable.filter((a) => a.parent_id === b.id)
         if (!kids.length) return null
         return (
-          <optgroup key={b.id} label={`⇄ Przelew własny → 🏦 ${b.name}`}>
+          <optgroup key={b.id} label={t('accountSelect.ownTransferTo', { bank: b.name })}>
             {kids.map((a) => (
               <option key={a.id} value={`t:${a.id}`}>
                 {prefix} {name(a)}

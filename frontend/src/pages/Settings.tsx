@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
+import { LANGUAGES, currentLang, locale, setLanguage } from '../i18n'
+import type { pl } from '../i18n/pl'
 import { api } from '../api'
-import { isNative } from '../native'
+import { isAndroid, isNative } from '../native'
 import { downloadJson, enableLocal, forgetMode, localOnlyBuild, localSnapshot, localStorageInfo, resetLocal, restoreLocal } from '../mode'
 import { Empty, PageHeader, useLoad } from '../components/ui'
 import { useAuth, useData, useToast } from '../context'
-import { BANK_LABEL } from '../format'
+import { BANK_LABEL, num } from '../format'
 import { AccountsSection } from '../sections/Accounts'
 import { CategoriesSection } from '../sections/Categories'
 import { CurrenciesSection } from '../sections/Currencies'
@@ -14,42 +17,135 @@ import { RulesSection } from '../sections/Rules'
 import { AccountSection } from '../sections/Account'
 import { ShopsCard } from '../sections/Shops'
 import { FONTS, loadFont } from '../fonts'
-import { ACCENTS, useSettings, type Background, type Density, type FontSize, type Intensity, type Radius, type ThemeMode } from '../settings'
+import {
+  ACCENTS,
+  FONT_MAX,
+  FONT_MIN,
+  useSettings,
+  type ChartSize,
+  type ContentWidth,
+  type ControlSize,
+  type Density,
+  type Intensity,
+  type Radius,
+  type ThemeMode,
+} from '../settings'
 
-const SECTIONS = [
-  { id: 'kategorie', label: 'Kategorie' },
-  { id: 'reguly', label: 'Reguły' },
-  { id: 'oszczednosci', label: 'Oszczędności' },
-  { id: 'konta', label: 'Rachunki' },
-  { id: 'waluty', label: 'Waluty' },
-  { id: 'importy', label: 'Importy' },
-  { id: 'dane', label: 'Dane' },
-  { id: 'wyglad', label: 'Wygląd' },
-  { id: 'konto', label: 'Konto' },
-] as const
-type SectionId = (typeof SECTIONS)[number]['id']
+const SECTIONS = ['kategorie', 'reguly', 'oszczednosci', 'konta', 'waluty', 'importy', 'dane', 'wyglad', 'konto'] as const
+type SectionId = (typeof SECTIONS)[number]
+
+function LanguageCard() {
+  const { t } = useTranslation()
+  const lang = currentLang()
+  return (
+    <div className="card">
+      <div className="card-head">
+        <div>
+          <h3>{t('settings.appearance.language')}</h3>
+          <div className="sub">{t('settings.appearance.languageHint')}</div>
+        </div>
+      </div>
+      <div className="opt-grid">
+        {LANGUAGES.map((l) => (
+          <button key={l.id} className={`opt ${lang === l.id ? 'active' : ''}`} onClick={() => setLanguage(l.id)} lang={l.id}>
+            <span className="opt-preview lang-flag" aria-hidden>
+              {l.flag}
+            </span>
+            {l.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Karta z wyborem jednej z kilku opcji (kafelki z podglądem). */
+function OptCard<T extends string>({
+  title,
+  hint,
+  value,
+  options,
+  onChange,
+  cols,
+  preview,
+}: {
+  title: string
+  hint?: string
+  value: T
+  options: { id: T; label: string }[]
+  onChange: (v: T) => void
+  cols?: 3 | 4 | 5
+  preview?: (id: T) => ReactNode
+}) {
+  return (
+    <div className="card">
+      <div className="card-head">
+        <div>
+          <h3>{title}</h3>
+          {hint && <div className="sub">{hint}</div>}
+        </div>
+      </div>
+      <div className={`opt-grid ${cols ? `opt-grid-${cols}` : ''}`} role="radiogroup" aria-label={title}>
+        {options.map((o) => (
+          <button key={o.id} role="radio" aria-checked={value === o.id} className={`opt ${value === o.id ? 'active' : ''}`} onClick={() => onChange(o.id)}>
+            {preview?.(o.id)}
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Wiersz z przełącznikiem. */
+function Toggle({ title, hint, on, onChange }: { title: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="toggle-row">
+      <div>
+        <div className="strong">{title}</div>
+        <div className="small muted">{hint}</div>
+      </div>
+      <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={title} onClick={() => onChange(!on)} />
+    </div>
+  )
+}
+
+const FONT_PRESETS = [13, 15, 17, 19]
 
 function Appearance() {
   const { settings, update, reset } = useSettings()
+  const { t } = useTranslation()
+  const A = (k: keyof typeof pl.settings.appearance) => `settings.appearance.${k}` as 'settings.appearance.theme'
+  const opts = <T extends string>(ids: readonly T[], group: string) =>
+    ids.map((id) => ({ id, label: t(`settings.appearance.${group}.${id}` as 'settings.appearance.theme') }))
   const themes: { id: ThemeMode; label: string; cls: string }[] = [
-    { id: 'dark', label: 'Czarny', cls: 'tp-dark' },
-    { id: 'light', label: 'Jasny', cls: 'tp-light' },
-    { id: 'system', label: 'Systemowy', cls: 'tp-system' },
+    { id: 'dark', label: t('settings.appearance.themeDark'), cls: 'tp-dark' },
+    { id: 'light', label: t('settings.appearance.themeLight'), cls: 'tp-light' },
+    { id: 'system', label: t('settings.appearance.themeSystem'), cls: 'tp-system' },
   ]
+  const intensity: Record<Intensity, [number, number]> = { none: [0, 0], subtle: [0, 0], vivid: [14, 35], bold: [30, 65], max: [50, 90] }
+  const radius: Record<Radius, number> = { none: 0, sharp: 3, normal: 8, round: 16 }
+  const density: Record<Density, number> = { dense: 2, compact: 4, comfortable: 6, spacious: 9 }
+  const controls: Record<ControlSize, number> = { compact: 30, normal: 38, large: 48 }
+  const charts: Record<ChartSize, number> = { small: 14, normal: 22, large: 30, xlarge: 38 }
+  const widths: Record<ContentWidth, number> = { narrow: 46, normal: 64, wide: 80, full: 96 }
   return (
     <>
+      <LanguageCard />
+
+      <h2 className="settings-group">{t(A('groupColors'))}</h2>
       <div className="card">
         <div className="card-head">
-          <h3>Motyw</h3>
+          <h3>{t('settings.appearance.theme')}</h3>
         </div>
         <div className="theme-grid">
-          {themes.map((t) => (
-            <button key={t.id} className={`theme-option ${settings.theme === t.id ? 'active' : ''}`} onClick={() => update({ theme: t.id })}>
-              <div className={`theme-preview ${t.cls}`}>
+          {themes.map((th) => (
+            <button key={th.id} className={`theme-option ${settings.theme === th.id ? 'active' : ''}`} onClick={() => update({ theme: th.id })}>
+              <div className={`theme-preview ${th.cls}`}>
                 <span className="l1" />
                 <span className="l2" />
               </div>
-              <span className="theme-label">{t.label}</span>
+              <span className="theme-label">{th.label}</span>
             </button>
           ))}
         </div>
@@ -57,8 +153,8 @@ function Appearance() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Kolor motywu</h3>
-            <div className="sub">Barwi przyciski, wykresy, tło i karty — siłę ustawisz niżej.</div>
+            <h3>{t('settings.appearance.accent')}</h3>
+            <div className="sub">{t('settings.appearance.accentHint')}</div>
           </div>
         </div>
         <div className="accent-grid">
@@ -68,89 +164,164 @@ function Appearance() {
               {a.label}
             </button>
           ))}
-          <label className={`accent-option accent-custom ${settings.accent === 'custom' ? 'active' : ''}`} title="Własny kolor">
-            <input type="color" value={settings.customAccent} onChange={(e) => update({ accent: 'custom', customAccent: e.target.value })} aria-label="Własny kolor" />
-            Własny
+          <label className={`accent-option accent-custom ${settings.accent === 'custom' ? 'active' : ''}`} title={t('settings.appearance.customColor')}>
+            <input type="color" value={settings.customAccent} onChange={(e) => update({ accent: 'custom', customAccent: e.target.value })} aria-label={t('settings.appearance.customColor')} />
+            {t('settings.appearance.custom')}
           </label>
         </div>
       </div>
+      <OptCard
+        title={t('settings.appearance.intensity')}
+        hint={t('settings.appearance.intensityHint')}
+        value={settings.intensity}
+        options={opts(['none', 'subtle', 'vivid', 'bold', 'max'] as const, 'intensityOpt')}
+        onChange={(intensity) => update({ intensity })}
+        cols={5}
+        preview={(id) => {
+          const [surf, border] = intensity[id]
+          return (
+            <span className="opt-preview" style={{ background: `color-mix(in srgb, var(--accent) ${surf / 2}%, var(--bg))`, borderColor: `color-mix(in srgb, var(--accent) ${border}%, var(--border))` }}>
+              <i style={{ background: id === 'none' ? 'var(--surface-3)' : `color-mix(in srgb, var(--accent) ${20 + surf}%, var(--surface-3))` }} />
+              <i style={{ background: 'var(--accent)' }} />
+            </span>
+          )
+        }}
+      />
+      <OptCard
+        title={t(A('contrast'))}
+        hint={t(A('contrastHint'))}
+        value={settings.contrast}
+        options={opts(['normal', 'high'] as const, 'contrastOpt')}
+        onChange={(contrast) => update({ contrast })}
+        preview={(id) => (
+          <span className="opt-preview contrast-preview" data-c={id}>
+            <b>Aa</b>
+            <small>Aa</small>
+          </span>
+        )}
+      />
+      <OptCard
+        title={t('settings.appearance.background')}
+        value={settings.background}
+        options={opts(['glow', 'mesh', 'aurora', 'gradient', 'dots', 'grid', 'solid'] as const, 'backgroundOpt')}
+        onChange={(background) => update({ background })}
+        cols={4}
+        preview={(id) => <span className={`opt-preview bgp-${id}`} />}
+      />
+      <div className="card">
+        <Toggle title={t('settings.appearance.glass')} hint={t('settings.appearance.glassHint')} on={settings.glass} onChange={(glass) => update({ glass })} />
+      </div>
+
+      <h2 className="settings-group">{t(A('groupSizes'))}</h2>
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Intensywność koloru</h3>
-            <div className="sub">Jak mocno kolor motywu przenika tło, karty, ramki i paski.</div>
+            <h3>{t('settings.appearance.fontSize')}</h3>
+            <div className="sub">{t(A('fontSizeHint'))}</div>
           </div>
+          <strong className="font-px">{num(settings.fontPx, 1)} px</strong>
         </div>
-        <div className="opt-grid opt-grid-5">
-          {(
-            [
-              ['none', 'Brak', 0, 0],
-              ['subtle', 'Delikatna', 0, 0],
-              ['vivid', 'Wyraźna', 14, 35],
-              ['bold', 'Mocna', 30, 65],
-              ['max', 'Maksymalna', 50, 90],
-            ] as [Intensity, string, number, number][]
-          ).map(([id, label, surf, border]) => (
-            <button key={id} className={`opt ${settings.intensity === id ? 'active' : ''}`} onClick={() => update({ intensity: id })}>
-              <span className="opt-preview" style={{ background: `color-mix(in srgb, var(--accent) ${surf / 2}%, var(--bg))`, borderColor: `color-mix(in srgb, var(--accent) ${border}%, var(--border))` }}>
-                <i style={{ background: id === 'none' ? 'var(--surface-3)' : `color-mix(in srgb, var(--accent) ${20 + surf}%, var(--surface-3))` }} />
-                <i style={{ background: 'var(--accent)' }} />
-              </span>
-              {label}
+        <div className="font-slider">
+          <span className="small" aria-hidden>
+            A
+          </span>
+          <input
+            type="range"
+            min={FONT_MIN}
+            max={FONT_MAX}
+            step={0.5}
+            value={settings.fontPx}
+            onChange={(e) => update({ fontPx: Number(e.target.value) })}
+            aria-label={t('settings.appearance.fontSize')}
+          />
+          <span style={{ fontSize: '1.4rem' }} aria-hidden>
+            A
+          </span>
+        </div>
+        <div className="chips font-presets">
+          {FONT_PRESETS.map((px, i) => (
+            <button key={px} className={`chip-btn ${settings.fontPx === px ? 'active' : ''}`} onClick={() => update({ fontPx: px })}>
+              {t(`settings.appearance.fontPreset.${(['small', 'normal', 'large', 'xlarge'] as const)[i]}`)}
             </button>
           ))}
         </div>
+        <p className="font-sample-text">{t(A('fontSampleText'))}</p>
       </div>
-      <div className="card">
-        <div className="card-head">
-          <h3>Tło</h3>
-        </div>
-        <div className="opt-grid opt-grid-4">
-          {(
-            [
-              ['glow', 'Poświata'],
-              ['mesh', 'Siatka barw'],
-              ['aurora', 'Zorza'],
-              ['gradient', 'Gradient'],
-              ['dots', 'Kropki'],
-              ['grid', 'Kratka'],
-              ['solid', 'Jednolite'],
-            ] as [Background, string][]
-          ).map(([id, label]) => (
-            <button key={id} className={`opt ${settings.background === id ? 'active' : ''}`} onClick={() => update({ background: id })}>
-              <span className={`opt-preview bgp-${id}`} />
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="card">
-        <div className="card-head">
-          <h3>Zaokrąglenia</h3>
-        </div>
-        <div className="opt-grid">
-          {(
-            [
-              ['sharp', 'Ostre', 3],
-              ['normal', 'Zwykłe', 8],
-              ['round', 'Okrągłe', 16],
-            ] as [Radius, string, number][]
-          ).map(([id, label, r]) => (
-            <button key={id} className={`opt ${settings.radius === id ? 'active' : ''}`} onClick={() => update({ radius: id })}>
-              <span className="opt-preview" style={{ borderRadius: r + 2 }}>
-                <i style={{ background: 'var(--surface-3)', borderRadius: r }} />
-                <i style={{ background: 'var(--accent)', borderRadius: r }} />
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <OptCard
+        title={t(A('controls'))}
+        hint={t(A('controlsHint'))}
+        value={settings.controlSize}
+        options={opts(['compact', 'normal', 'large'] as const, 'controlsOpt')}
+        onChange={(controlSize) => update({ controlSize })}
+        preview={(id) => (
+          <span className="opt-preview size-preview">
+            <i style={{ height: controls[id] * 0.6, width: '70%' }} />
+          </span>
+        )}
+      />
+      <OptCard
+        title={t('settings.appearance.density')}
+        hint={t('settings.appearance.densityHint')}
+        value={settings.density}
+        options={opts(['dense', 'compact', 'comfortable', 'spacious'] as const, 'densityOpt')}
+        onChange={(d) => update({ density: d })}
+        cols={4}
+        preview={(id) => (
+          <span className="dens-preview" style={{ gap: density[id] }}>
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+      />
+      <OptCard
+        title={t('settings.appearance.radius')}
+        value={settings.radius}
+        options={opts(['none', 'sharp', 'normal', 'round'] as const, 'radiusOpt')}
+        onChange={(r) => update({ radius: r })}
+        cols={4}
+        preview={(id) => (
+          <span className="opt-preview" style={{ borderRadius: radius[id] + 2 }}>
+            <i style={{ background: 'var(--surface-3)', borderRadius: radius[id] }} />
+            <i style={{ background: 'var(--accent)', borderRadius: radius[id] }} />
+          </span>
+        )}
+      />
+      <OptCard
+        title={t(A('charts'))}
+        hint={t(A('chartsHint'))}
+        value={settings.chartSize}
+        options={opts(['small', 'normal', 'large', 'xlarge'] as const, 'chartsOpt')}
+        onChange={(chartSize) => update({ chartSize })}
+        cols={4}
+        preview={(id) => (
+          <span className="opt-preview chart-preview">
+            {[0.5, 0.8, 0.6, 1].map((f, i) => (
+              <i key={i} style={{ height: charts[id] * f }} />
+            ))}
+          </span>
+        )}
+      />
+      <OptCard
+        title={t(A('width'))}
+        hint={t(A('widthHint'))}
+        value={settings.contentWidth}
+        options={opts(['narrow', 'normal', 'wide', 'full'] as const, 'widthOpt')}
+        onChange={(contentWidth) => update({ contentWidth })}
+        cols={4}
+        preview={(id) => (
+          <span className="opt-preview width-preview">
+            <i style={{ width: `${widths[id]}%` }} />
+          </span>
+        )}
+      />
+
+      <h2 className="settings-group">{t('settings.appearance.font')}</h2>
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Czcionka</h3>
-            <div className="sub">Kroje są w aplikacji — działają też bez internetu.</div>
+            <h3>{t('settings.appearance.font')}</h3>
+            <div className="sub">{t('settings.appearance.fontHint')}</div>
           </div>
         </div>
         <div className="font-grid">
@@ -162,7 +333,7 @@ function Appearance() {
               onPointerEnter={() => void loadFont(f.id)}
               style={{ fontFamily: f.stack }}
             >
-              <span className="font-sample">Ąż 1 234 zł</span>
+              <span className="font-sample">{t('settings.appearance.fontSample')}</span>
               <span className="font-name">{f.label}</span>
               <span className="font-hint" style={{ fontFamily: 'var(--font-ui)' }}>
                 {f.hint}
@@ -171,73 +342,28 @@ function Appearance() {
           ))}
         </div>
       </div>
-      <div className="card">
-        <div className="card-head">
-          <h3>Rozmiar tekstu</h3>
-        </div>
-        <div className="opt-grid opt-grid-4">
-          {(
-            [
-              ['small', 'Mały', 13.5],
-              ['normal', 'Zwykły', 15],
-              ['large', 'Duży', 16.5],
-              ['xlarge', 'Bardzo duży', 18],
-            ] as [FontSize, string, number][]
-          ).map(([id, label, px]) => (
-            <button key={id} className={`opt ${settings.fontSize === id ? 'active' : ''}`} onClick={() => update({ fontSize: id })}>
-              <span className="opt-preview size-sample" style={{ fontSize: px * 1.6, display: 'flex', alignItems: 'center' }}>
-                Aa
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
+
+      <h2 className="settings-group">{t(A('groupAmounts'))}</h2>
+      <div className="card stack">
+        <Toggle title={t(A('privacy'))} hint={t(A('privacyHint'))} on={settings.privacy} onChange={(privacy) => update({ privacy })} />
+        <Toggle
+          title={t(A('decimals'))}
+          hint={t(A('decimalsHint'))}
+          on={settings.amountDecimals === 'always'}
+          onChange={(v) => update({ amountDecimals: v ? 'always' : 'never' })}
+        />
       </div>
-      <div className="card">
-        <div className="toggle-row">
-          <div>
-            <div className="strong">Efekt szkła</div>
-            <div className="small muted">Rozmycie i przezroczystość kart. Wyłącz, jeśli telefon działa wolniej.</div>
-          </div>
-          <button
-            className={`switch ${settings.glass ? 'on' : ''}`}
-            role="switch"
-            aria-checked={settings.glass}
-            aria-label="Efekt szkła"
-            onClick={() => update({ glass: !settings.glass })}
-          />
-        </div>
+
+      <h2 className="settings-group">{t(A('groupPhone'))}</h2>
+      <div className="card stack">
+        <Toggle title={t(A('navLabels'))} hint={t(A('navLabelsHint'))} on={settings.navLabels} onChange={(navLabels) => update({ navLabels })} />
+        <Toggle title={t(A('autoHideNav'))} hint={t(A('autoHideNavHint'))} on={settings.autoHideNav} onChange={(autoHideNav) => update({ autoHideNav })} />
+        <Toggle title={t(A('animations'))} hint={t(A('animationsHint'))} on={settings.animations} onChange={(animations) => update({ animations })} />
       </div>
-      <div className="card">
-        <div className="card-head">
-          <div>
-            <h3>Gęstość</h3>
-            <div className="sub">Odstępy między elementami — niezależnie od rozmiaru tekstu.</div>
-          </div>
-        </div>
-        <div className="opt-grid opt-grid-4">
-          {(
-            [
-              ['dense', 'Ciasna', 2],
-              ['compact', 'Kompaktowa', 4],
-              ['comfortable', 'Wygodna', 6],
-              ['spacious', 'Przestronna', 9],
-            ] as [Density, string, number][]
-          ).map(([id, label, gap]) => (
-            <button key={id} className={`opt ${settings.density === id ? 'active' : ''}`} onClick={() => update({ density: id })}>
-              <span className="dens-preview" style={{ gap }}>
-                <i />
-                <i />
-                <i />
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button className="btn btn-ghost btn-sm" onClick={reset}>
-          Przywróć domyślny wygląd
+          {t('settings.appearance.reset')}
         </button>
       </div>
     </>
@@ -248,38 +374,39 @@ function Imports() {
   const { accounts, version, bump } = useData()
   const toast = useToast()
   const batches = useLoad(() => api.importBatches(), [version])
+  const { t } = useTranslation()
   return (
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>Historia importów</h3>
-          <div className="sub">Każdy plik możesz cofnąć — usunie to wszystkie dodane z niego transakcje.</div>
+          <h3>{t('settings.imports.title')}</h3>
+          <div className="sub">{t('settings.imports.hint')}</div>
         </div>
       </div>
       {!batches.data?.length ? (
-        <Empty title="Nie zaimportowano jeszcze żadnego pliku" />
+        <Empty title={t('settings.imports.empty')} />
       ) : (
         <ul className="list-rows">
           {batches.data.map((b) => (
             <li key={b.id} className="list-row">
               <div className="list-main">
-                <div className="list-title">{b.filename || 'plik'}</div>
+                <div className="list-title">{b.filename || t('common.file')}</div>
                 <div className="list-sub">
-                  {new Date(b.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })} · {BANK_LABEL[b.bank] ?? b.bank}
-                  {b.account_id ? ` · ${accounts.find((a) => a.id === b.account_id)?.name ?? ''}` : ''} · dodano {b.imported_count}
-                  {b.skipped_count ? `, pominięto ${b.skipped_count}` : ''}
+                  {new Date(b.created_at).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' })} · {BANK_LABEL[b.bank] ?? b.bank}
+                  {b.account_id ? ` · ${accounts.find((a) => a.id === b.account_id)?.name ?? ''}` : ''} · {t('settings.imports.added', { count: b.imported_count })}
+                  {b.skipped_count ? t('settings.imports.skipped', { count: b.skipped_count }) : ''}
                 </div>
               </div>
               <button
                 className="btn btn-danger btn-sm"
                 onClick={async () => {
-                  if (!confirm('Cofnąć ten import? Transakcje z tego pliku zostaną usunięte.')) return
+                  if (!confirm(t('settings.imports.undoConfirm'))) return
                   await api.undoImport(b.id)
-                  toast('Cofnięto import')
+                  toast(t('settings.imports.undone'))
                   bump()
                 }}
               >
-                Cofnij
+                {t('common.undo')}
               </button>
             </li>
           ))}
@@ -297,14 +424,15 @@ function DataSection() {
   const toast = useToast()
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const { t } = useTranslation()
   const info = local ? localStorageInfo() : null
   const db = local ? localSnapshot() : null
 
   async function exportServer() {
     setBusy(true)
     try {
-      await downloadJson(await api.exportAll(), `finance-view-kopia-${stamp()}.json`)
-      toast('Pobrano plik z danymi')
+      await downloadJson(await api.exportAll(), t('settings.data.backupFile', { date: stamp() }))
+      toast(t('settings.data.downloaded'))
     } catch (e) {
       toast((e as Error).message)
     } finally {
@@ -313,11 +441,11 @@ function DataSection() {
   }
 
   async function restore(file: File) {
-    if (!confirm('Zastąpić wszystkie dane na tym urządzeniu danymi z pliku? Obecnych danych nie da się wtedy odzyskać (chyba że masz ich kopię).')) return
+    if (!confirm(t('settings.data.restoreConfirm'))) return
     setBusy(true)
     try {
       const r = await restoreLocal(await file.text())
-      toast(`Wczytano kopię — ${r.transactions} transakcji`)
+      toast(t('settings.data.restored', { count: r.transactions }))
       bump()
     } catch (e) {
       toast((e as Error).message)
@@ -332,18 +460,17 @@ function DataSection() {
         <div className="card">
           <div className="card-head">
             <div>
-              <h3>Tryb: serwer</h3>
-              <div className="sub">Dane są przechowywane na serwerze i wymagają logowania.</div>
+              <h3>{t('settings.data.serverMode')}</h3>
+              <div className="sub">{t('settings.data.serverModeHint')}</div>
             </div>
           </div>
           <div className="stack">
             <p className="small muted" style={{ margin: 0 }}>
-              Chcesz mieć te dane w telefonie bez serwera? Pobierz plik, prześlij go na iPhone'a (AirDrop, iCloud Drive, mail), a
-              w aplikacji na telefonie wybierz <b>Ustawienia → Dane → Wczytaj kopię</b>.
+              {t('settings.data.serverToPhone1')} <b>{t('settings.data.serverToPhone2')}</b>.
             </p>
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn btn-primary btn-sm" disabled={busy} onClick={exportServer}>
-                ⬇ Pobierz wszystkie dane (plik kopii)
+                {t('settings.data.downloadAll')}
               </button>
             </div>
           </div>
@@ -351,19 +478,19 @@ function DataSection() {
         <div className="card">
           <div className="card-head">
             <div>
-              <h3>Tryb lokalny na tym urządzeniu</h3>
-              <div className="sub">Bez serwera i logowania — dane tylko w tej przeglądarce. Dane z serwera zostają nietknięte.</div>
+              <h3>{t('settings.data.localModeTitle')}</h3>
+              <div className="sub">{t('settings.data.localModeHint')}</div>
             </div>
           </div>
           <button
             className="btn btn-ghost btn-sm"
             onClick={async () => {
-              if (!confirm('Przełączyć tę przeglądarkę na tryb lokalny? Do serwera wrócisz w Ustawienia → Dane.')) return
+              if (!confirm(t('settings.data.switchLocalConfirm'))) return
               await enableLocal()
               window.location.reload()
             }}
           >
-            Przełącz na tryb lokalny
+            {t('settings.data.switchLocal')}
           </button>
         </div>
       </>
@@ -376,65 +503,59 @@ function DataSection() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Tryb: lokalny (na tym urządzeniu)</h3>
-            <div className="sub">Bez logowania. Nic nie jest wysyłane do internetu — dane są zapisywane w plikach aplikacji w pamięci telefonu.</div>
+            <h3>{t('settings.data.localMode')}</h3>
+            <div className="sub">{t('settings.data.localModeInfo')}</div>
           </div>
         </div>
         <ul className="list-rows">
           <li className="list-row">
             <div className="list-main">
-              <div className="list-title">Zapisane dane</div>
+              <div className="list-title">{t('settings.data.stored')}</div>
               <div className="list-sub">
-                {db?.transactions.length ?? 0} transakcji · {db?.accounts.length ?? 0} rachunków · {db?.categories.length ?? 0} kategorii
+                {t('settings.data.storedCounts', { tx: db?.transactions.length ?? 0, accounts: db?.accounts.length ?? 0, categories: db?.categories.length ?? 0 })}
                 {kb ? ` · ${kb} KB` : ''}
               </div>
             </div>
           </li>
           <li className="list-row">
             <div className="list-main">
-              <div className="list-title">Miejsce zapisu</div>
+              <div className="list-title">{t('settings.data.location')}</div>
               <div className="list-sub">
                 {[
-                  info?.native && 'plik w Plikach → Na moim iPhonie → Finance View',
-                  info?.opfs && 'plik w prywatnym folderze aplikacji',
-                  info?.idb && (info?.native ? 'kopia w bazie aplikacji' : 'kopia w bazie przeglądarki'),
+                  info?.native && t(isAndroid() ? 'settings.data.locNativeAndroid' : 'settings.data.locNative'),
+                  info?.opfs && t('settings.data.locOpfs'),
+                  info?.idb && (info?.native ? t('settings.data.locIdbNative') : t('settings.data.locIdb')),
                 ]
                   .filter(Boolean)
-                  .join(' + ') || 'zapis po pierwszej zmianie'}
-                {info?.persisted === true ? ' · chronione przed automatycznym usunięciem' : ''}
+                  .join(' + ') || t('settings.data.locPending')}
+                {info?.persisted === true ? t('settings.data.persisted') : ''}
               </div>
             </div>
           </li>
         </ul>
         {isNative() ? (
-          <p className="small muted">
-            Dane są w aplikacji i zostają po jej aktualizacji z Xcode. Rób od czasu do czasu kopię: usunięcie aplikacji z telefonu kasuje też jej
-            dane.
-          </p>
+          <p className="small muted">{t(isAndroid() ? 'settings.data.nativeNoteAndroid' : 'settings.data.nativeNote')}</p>
         ) : (
-          <p className="small muted">
-            Na iPhonie dodaj aplikację do ekranu początkowego (Safari → Udostępnij → Do ekranu początkowego) — wtedy system nie usuwa
-            jej danych. Mimo to rób od czasu do czasu kopię: usunięcie aplikacji z ekranu kasuje też jej dane.
-          </p>
+          <p className="small muted">{t('settings.data.webNote')}</p>
         )}
       </div>
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Kopia zapasowa</h3>
-            <div className="sub">Plik JSON, który możesz zapisać w Plikach / iCloud Drive albo przenieść na inne urządzenie.</div>
+            <h3>{t('settings.data.backup')}</h3>
+            <div className="sub">{t('settings.data.backupHint')}</div>
           </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button
             className="btn btn-primary btn-sm"
             disabled={busy}
-            onClick={() => downloadJson(localSnapshot(), `finance-view-kopia-${stamp()}.json`).catch((e: Error) => toast(e.message))}
+            onClick={() => downloadJson(localSnapshot(), t('settings.data.backupFile', { date: stamp() })).catch((e: Error) => toast(e.message))}
           >
-            ⬇ Zapisz kopię
+            {t('settings.data.saveBackup')}
           </button>
           <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => fileRef.current?.click()}>
-            ⬆ Wczytaj kopię
+            {t('settings.data.loadBackup')}
           </button>
           <input
             ref={fileRef}
@@ -448,36 +569,36 @@ function DataSection() {
             }}
           />
         </div>
-        <p className="small muted">Wczytanie kopii zastępuje wszystkie dane na tym urządzeniu. Działa też z plikiem pobranym z wersji serwerowej.</p>
+        <p className="small muted">{t('settings.data.restoreNote')}</p>
       </div>
       <div className="card">
         <div className="card-head">
-          <h3>Zaawansowane</h3>
+          <h3>{t('settings.data.advanced')}</h3>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {!localOnlyBuild() && (
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                if (!confirm('Przełączyć na serwer? Dane lokalne zostaną na tym urządzeniu i wrócą, gdy znów wybierzesz tryb lokalny.')) return
+                if (!confirm(t('settings.data.toServerConfirm'))) return
                 forgetMode()
                 window.location.reload()
               }}
             >
-              Połącz z serwerem
+              {t('settings.data.toServer')}
             </button>
           )}
           <button
             className="btn btn-danger btn-sm"
             onClick={async () => {
-              if (!confirm('Usunąć WSZYSTKIE dane z tego urządzenia? Tej operacji nie da się cofnąć.')) return
-              if (!confirm('Na pewno? Zostaną tylko domyślne kategorie.')) return
+              if (!confirm(t('settings.data.wipeConfirm1'))) return
+              if (!confirm(t('settings.data.wipeConfirm2'))) return
               await resetLocal()
-              toast('Usunięto dane')
+              toast(t('settings.data.wiped'))
               bump()
             }}
           >
-            Usuń wszystkie dane
+            {t('settings.data.wipe')}
           </button>
         </div>
       </div>
@@ -487,14 +608,15 @@ function DataSection() {
 
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
-  const current = (SECTIONS.find((s) => s.id === params.get('s'))?.id ?? 'kategorie') as SectionId
+  const { t } = useTranslation()
+  const current: SectionId = SECTIONS.find((s) => s === params.get('s')) ?? 'kategorie'
   return (
     <>
-      <PageHeader title="Ustawienia" />
-      <nav className="settings-nav" aria-label="Sekcje ustawień">
+      <PageHeader title={t('settings.title')} />
+      <nav className="settings-nav" aria-label={t('settings.sectionsAria')}>
         {SECTIONS.map((s) => (
-          <button key={s.id} className={`chip-btn ${current === s.id ? 'active' : ''}`} onClick={() => setParams({ s: s.id }, { replace: true })}>
-            {s.label}
+          <button key={s} className={`chip-btn ${current === s ? 'active' : ''}`} onClick={() => setParams({ s }, { replace: true })}>
+            {t(`settings.section.${s}`)}
           </button>
         ))}
       </nav>

@@ -1,4 +1,5 @@
 import { isLocal, localRequest } from './mode'
+import { t } from './i18n'
 import type {
   CurrencyRates,
   Account,
@@ -73,7 +74,7 @@ function errorMessage(body: unknown, status: number): string {
         .join('; ')
     }
   }
-  return `Błąd serwera (${status})`
+  return t('errors.server', { status })
 }
 
 /** Tekst wiersza (np. z podglądu importu) do sprawdzenia reguły. */
@@ -111,7 +112,7 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
       return (await localRequest(method, path, body, toParams(query))) as T
     } catch (e) {
       const err = e as { status?: number; message?: string }
-      throw new ApiError(err.status ?? 500, err.message || 'Błąd zapisu danych na urządzeniu')
+      throw new ApiError(err.status ?? 500, err.message || t('errors.localSave'))
     }
   }
   const headers: Record<string, string> = {}

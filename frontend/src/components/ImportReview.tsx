@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { fuzzyMatch } from '../fuzzy'
 import { api } from '../api'
 import { useData, useToast } from '../context'
-import { BANK_LABEL, fmtDate, isSaving, isTransfer, money, plural } from '../format'
+import { BANK_LABEL, fmtDate, isSaving, isTransfer, money } from '../format'
+import { t as tr } from '../i18n'
+import { reasonLabel, RULE_FIELD as FIELD } from '../i18n/reasons'
 import { RuleForm } from '../sections/Rules'
 import type { ImportCommitResult, ImportPreview, ImportRow, LearnRule, Rule, RuleField, RuleInput, TransactionType } from '../types'
 import { AccountSelect } from './AccountSelect'
@@ -43,6 +45,7 @@ const ruleReason = (rule: { field: RuleField; pattern: string }) => `reguła: ${
 const ruleTarget = (r: { mark_transfer: boolean; transfer_account_id: number | null; savings_goal_id: number | null; category_id: number | null }) =>
   r.mark_transfer ? `t:${r.transfer_account_id ?? ''}` : r.savings_goal_id ? `g:${r.savings_goal_id}` : r.category_id ? `c:${r.category_id}` : ''
 const isRefundRow = (r: { refund_of_id?: number | null; refund_of_hash?: string | null }) => !!(r.refund_of_id || r.refund_of_hash)
+// znaczniki pochodzenia podpowiedzi — porównywane w logice (tak jak teksty z serwera), tłumaczone przy wyświetlaniu
 const MINE = 'Twój wybór'
 const SAME_SOURCE = 'jak inne z tego źródła'
 const FIELD_LABEL: Record<RuleField, string> = {
@@ -191,8 +194,8 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
     setMine((m) => new Set(m).add(r.hash))
     markEdited([r.hash, ...others.map((o) => rows[o].hash)])
     if (others.length) {
-      toast(`Przypisano też ${others.length} ${others.length === 1 ? 'pozycji' : 'pozycjom'} z tego samego źródła.`, {
-        label: 'Cofnij',
+      toast(tr('importReview.alsoAssigned', { count: others.length }), {
+        label: tr('common.undo'),
         run: () => {
           setRows(before)
           setMine(beforeMine)
@@ -282,11 +285,11 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
       }
       toast(
         targets.length
-          ? `Reguła zapisana — zmieniono ${targets.length} ${plural(targets.length, 'pozycję', 'pozycje', 'pozycji')} tego importu.`
-          : 'Reguła zapisana — w tym imporcie żadna pozycja do niej nie pasuje.',
+          ? tr('importReview.ruleSavedChanged', { count: targets.length })
+          : tr('importReview.ruleSavedNone'),
         targets.length
           ? {
-              label: 'Cofnij w imporcie',
+              label: tr('importReview.undoInImport'),
               run: () => {
                 setRows(before)
                 setMine(beforeMine)
@@ -343,15 +346,15 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
       setMine((m) => new Set([...m, ...targets.map((i) => rows[i].hash)]))
       markEdited(targets.map((i) => rows[i].hash))
     }
-    toast(`Reguła poprawiona — zapiszę ją przy zatwierdzeniu importu${value !== g.value && targets.length ? ` (zmieniono ${targets.length} ${plural(targets.length, 'pozycję', 'pozycje', 'pozycji')})` : ''}.`)
+    toast(`${tr('importReview.draftSaved')}${value !== g.value && targets.length ? tr('importReview.draftChanged', { count: targets.length }) : ''}.`)
   }
 
   async function removeCreated(rule: Rule) {
-    if (!confirm(`Usunąć regułę „${rule.pattern}”? Pozycje tego importu zostaną z obecnym przypisaniem.`)) return
+    if (!confirm(tr('importReview.removeRuleConfirm', { pattern: rule.pattern }))) return
     try {
       await api.deleteRule(rule.id)
       setCreatedRules((rs) => rs.filter((r) => r.id !== rule.id))
-      toast('Usunięto regułę')
+      toast(tr('importReview.ruleRemoved'))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -418,18 +421,18 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
 
   function targetLabel(value: string, amount: number) {
     const [k, id] = value.split(':')
-    if (k === 't') return `⇄ przelew własny${id ? ` — ${accounts.find((a) => a.id === Number(id))?.name ?? ''}` : ''}`
-    if (k === 'g') return `◎ ${goals.find((g) => g.id === Number(id))?.name ?? 'oszczędności'}`
+    if (k === 't') return `${tr('importReview.ownTransfer')}${id ? ` — ${accounts.find((a) => a.id === Number(id))?.name ?? ''}` : ''}`
+    if (k === 'g') return `◎ ${goals.find((g) => g.id === Number(id))?.name ?? tr('importReview.savings')}`
     const c = categories.find((x) => x.id === Number(id))
-    return c ? `${c.icon ?? '●'} ${c.name}` : amount < 0 ? 'wydatek' : 'wpływ'
+    return c ? `${c.icon ?? '●'} ${c.name}` : amount < 0 ? tr('importReview.expense') : tr('importReview.income')
   }
 
   /** Dokąd trafi wiersz wyciągu wielowalutowego: subkonto albo nowe subkonto w walucie wiersza. */
   function subaccountLabel(r: ImportRow): string | null {
-    if (r.account_id) return `→ ${accounts.find((a) => a.id === r.account_id)?.name ?? 'rachunek'}`
+    if (r.account_id) return `→ ${accounts.find((a) => a.id === r.account_id)?.name ?? tr('importReview.account')}`
     const fileAcc = accounts.find((a) => a.id === accountIds[r.file_index])
     if (!fileAcc) return null
-    if (fileAcc.is_group || (fileAcc.currency || 'PLN') !== r.currency) return `→ nowy rachunek ${r.currency}`
+    if (fileAcc.is_group || (fileAcc.currency || 'PLN') !== r.currency) return tr('importReview.newAccount', { currency: r.currency })
     // wyciąg wielowalutowy na zwykłe konto: konto stanie się folderem, ta waluta trafi do subkonta
     if ((preview.files[r.file_index]?.missing_subaccounts?.length ?? 0) > 0 && fileAcc.parent_id === null) return `→ ${fileAcc.name} ${r.currency}`
     return null
@@ -539,9 +542,9 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
     const kind = r.amount < 0 ? 'expense' : 'income'
     return (
       <>
-        <option value="">{r.type === 'income' && isRefundRow(r) ? '↩ zwrot (bez kategorii)' : '— bez kategorii —'}</option>
-        <option value="new">＋ Nowa kategoria…</option>
-        <optgroup label={kind === 'expense' ? 'Wydatki' : 'Wpływy'}>
+        <option value="">{r.type === 'income' && isRefundRow(r) ? tr('importReview.refundNoCat') : tr('importReview.noCat')}</option>
+        <option value="new">{tr('importReview.newCategory')}</option>
+        <optgroup label={kind === 'expense' ? tr('common.expenses') : tr('common.income')}>
           {(kind === 'expense' ? expCats : incCats).map((c) => (
             <option key={c.id} value={`c:${c.id}`}>
               {c.icon ? `${c.icon} ` : ''}
@@ -549,7 +552,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
             </option>
           ))}
         </optgroup>
-        <optgroup label={kind === 'expense' ? 'Odkładam na cel' : 'Wypłata z oszczędności'}>
+        <optgroup label={kind === 'expense' ? tr('importReview.toGoal') : tr('importReview.fromSavings')}>
           {goals
             .filter((g) => !g.archived)
             .map((g) => (
@@ -558,7 +561,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
               </option>
             ))}
         </optgroup>
-        <TransferOptions accounts={accounts} exclude={accountIds[r.file_index]} prefix={r.amount < 0 ? '⇄ na' : '⇄ z'} />
+        <TransferOptions accounts={accounts} exclude={accountIds[r.file_index]} prefix={r.amount < 0 ? tr('importReview.transferTo') : tr('importReview.transferFrom')} />
       </>
     )
   }
@@ -566,16 +569,18 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
   function dupInfo(r: Row) {
     if (!r.duplicate || !r.duplicate_of) return null
     const m = r.duplicate_of
-    const where = m.source === 'file' ? `w pliku „${m.filename}”` : 'w bazie'
+    const where = m.source === 'file' ? tr('importReview.inFile', { name: m.filename }) : tr('importReview.inDb')
     const label =
       r.duplicate === 'exact'
-        ? `Duplikat — ta sama kwota, dzień i rachunek ${where}${r.include ? ' (dodasz mimo to)' : ' — pominięty, zaznacz, żeby dodać'}`
-        : `Podobna transakcja ${where} — ${r.include ? 'zostanie dodana' : 'pominięta'}`
+        ? `${tr('importReview.dupExact', { where })}${r.include ? tr('importReview.dupIncluded') : tr('importReview.dupSkipped')}`
+        : r.include
+          ? tr('importReview.similarAdded', { where })
+          : tr('importReview.similarSkipped', { where })
     return (
       <div className="dup-info">
         <span className="dup-label">{label}</span>
         <span className="dup-match">
-          ↳ {fmtDate(m.date)} · {m.description || '(brak opisu)'} · {money(m.amount)}
+          ↳ {fmtDate(m.date)} · {m.description || tr('common.noDescription')} · {money(m.amount)}
           {m.category_name ? ` · ${m.category_name}` : ''}
         </span>
         {r.duplicate_reason && <span className="dup-match">({r.duplicate_reason})</span>}
@@ -587,31 +592,29 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
     tab === 'removed' ? (
       <div className={`rv-actions ${cls}`}>
         <button className="btn btn-text btn-sm" onClick={() => patch(i, { removed: false })}>
-          Przywróć
+          {tr('importReview.restore')}
         </button>
       </div>
     ) : (
       <div className={`rv-actions ${cls}`}>
-        <button className="icon-btn" title="Notatka" aria-label="Notatka" onClick={() => setNoteOpen((s) => new Set(s).add(r.hash))}>
+        <button className="icon-btn" title={tr('importReview.note')} aria-label={tr('importReview.note')} onClick={() => setNoteOpen((s) => new Set(s).add(r.hash))}>
           ✎
         </button>
-        <button className="icon-btn" title="Utwórz regułę z tego wpisu" aria-label="Utwórz regułę" onClick={() => setRuleFor(ruleFromRow(r))}>
+        <button className="icon-btn" title={tr('importReview.createRuleTitle')} aria-label={tr('importReview.createRule')} onClick={() => setRuleFor(ruleFromRow(r))}>
           ⚙
         </button>
       </div>
     )
 
   return (
-    <div className="review-overlay" role="dialog" aria-modal="true" aria-label="Sprawdź import">
+    <div className="review-overlay" role="dialog" aria-modal="true" aria-label={tr('importReview.title')}>
       <header className="review-head">
-        <button className="icon-btn" onClick={() => close()} aria-label="Zamknij">
+        <button className="icon-btn" onClick={() => close()} aria-label={tr('common.close')}>
           ✕
         </button>
         <div style={{ minWidth: 0 }}>
-          <h2>Sprawdź import</h2>
-          <div className="small muted truncate">
-            Popraw opisy i kategorie — nic nie zapisze się bez Twojego zatwierdzenia.
-          </div>
+          <h2>{tr('importReview.title')}</h2>
+          <div className="small muted truncate">{tr('importReview.subtitle')}</div>
         </div>
       </header>
 
@@ -628,7 +631,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                 ) : (
                   <>
                     <div className="small muted">
-                      {f.bank_label} · {f.row_count} operacji
+                      {tr('importReview.operations', { bank: f.bank_label, count: f.row_count })}
                       {f.date_from && ` · ${fmtDate(f.date_from)}–${fmtDate(f.date_to)}`}
                     </div>
                     <AccountSelect
@@ -636,7 +639,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                       className={accountIds[i] ? '' : 'needs-account'}
                       value={accountIds[i] ?? null}
                       disabled={busy}
-                      emptyLabel="Wybierz rachunek, z którego jest wyciąg…"
+                      emptyLabel={tr('importReview.pickAccount')}
                       suggest={{ bank: f.bank, number: f.statement_account }}
                       onChange={(id) => {
                         const next = [...accountIds]
@@ -644,23 +647,23 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                         recompute(next)
                       }}
                     />
-                    {!accountIds[i] && <div className="tiny muted">Bez rachunku transakcje nie wejdą do sald i statystyk rachunków.</div>}
+                    {!accountIds[i] && <div className="tiny muted">{tr('importReview.noAccountWarn')}</div>}
                     {f.closing_balance !== null && f.closing_balance !== undefined && (
                       <div className="tiny muted">
-                        Saldo po ostatniej operacji ({fmtDate(f.date_to)}):{' '}
+                        {tr('importReview.closingBalance', { date: fmtDate(f.date_to) })}{' '}
                         <strong>{money(f.closing_balance, accounts.find((a) => a.id === accountIds[i])?.currency ?? 'PLN')}</strong>
                       </div>
                     )}
-                    {f.account_detected && <span className="badge badge-accent">rachunek rozpoznany z pliku</span>}
+                    {f.account_detected && <span className="badge badge-accent">{tr('importReview.detected')}</span>}
                     {(f.currencies?.length ?? 0) > 1 && (
                       <div className="tiny muted">
-                        Waluty: {f.currencies!.join(', ')} — operacje trafią do rachunków w swoich walutach
-                        {f.missing_subaccounts?.length ? ` (nowe: ${f.missing_subaccounts.join(', ')})` : ''}.
+                        {tr('importReview.currencies', { list: f.currencies!.join(', ') })}
+                        {f.missing_subaccounts?.length ? tr('importReview.newSubaccounts', { list: f.missing_subaccounts.join(', ') }) : ''}.
                       </div>
                     )}
                     {f.existing_in_range > 0 && (
                       <div className="small warn-text">
-                        Okres pokrywa się z {f.existing_in_range} transakcjami w bazie — duplikaty są oznaczone.
+                        {tr('importReview.overlap', { count: f.existing_in_range })}
                       </div>
                     )}
                     {f.warnings.map((w) => (
@@ -680,18 +683,12 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
               <div className="rv-toolbar">
                 <div className="chips">
                   {(
-                    [
-                      ['all', 'Wszystkie'],
-                      ['uncat', 'Bez kategorii'],
-                      ['dup', 'Duplikaty'],
-                      ['special', 'Przelewy i oszczędności'],
-                      ['removed', 'Usunięte'],
-                    ] as [Tab, string][]
+                    ['all', 'uncat', 'dup', 'special', 'removed'] as Tab[]
                   )
-                    .filter(([t]) => t === 'all' || counts[t] > 0)
-                    .map(([t, label]) => (
+                    .filter((t) => t === 'all' || counts[t] > 0)
+                    .map((t) => (
                       <button key={t} className={`chip-btn ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
-                        {label} <span className="count">{counts[t]}</span>
+                        {tr(`importReview.tab.${t}`)} <span className="count">{counts[t]}</span>
                       </button>
                     ))}
                   {counts.dup > 0 && tab !== 'dup' && (
@@ -699,26 +696,26 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                       className={`chip-btn chip-toggle ${hideDup ? 'active' : ''}`}
                       aria-pressed={hideDup}
                       onClick={() => setHideDup(!hideDup)}
-                      title="Chowa duplikaty i podobne na liście — to, czy zostaną dodane, nadal widać w zakładce Duplikaty"
+                      title={tr('importReview.hideDupTitle')}
                     >
-                      🙈 {hideDup ? `Duplikaty ukryte (${counts.dup})` : 'Ukryj duplikaty'}
+                      🙈 {hideDup ? tr('importReview.dupHidden', { count: counts.dup }) : tr('importReview.hideDup')}
                     </button>
                   )}
                 </div>
                 <div className="rv-search-row">
-                  <input placeholder="Szukaj…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minHeight: 40, borderRadius: 999 }} />
+                  <input placeholder={tr('txList.searchPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} style={{ minHeight: 40, borderRadius: 999 }} />
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => setRuleFor({ pattern: q.trim(), field: 'description', direction: 'any', category_id: null, savings_goal_id: null, mark_transfer: false, transfer_account_id: null })}
-                    title="Nowa reguła — od razu poprawi pasujące pozycje tego importu"
+                    title={tr('importReview.newRuleTitle')}
                   >
-                    ＋ Reguła
+                    {tr('importReview.newRule')}
                   </button>
                 </div>
                 {tab !== 'removed' && visIdx.length > 1 && (
                   <div className="bulk">
-                    <span className="small muted nowrap">Widoczne ({visIdx.length}):</span>
+                    <span className="small muted nowrap">{tr('importReview.visible', { count: visIdx.length })}</span>
                     <select
                       value=""
                       onChange={(e) => {
@@ -734,31 +731,31 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                         })
                       }}
                     >
-                      <option value="">ustaw kategorię…</option>
-                      <optgroup label="Wydatki">
+                      <option value="">{tr('importReview.setCategory')}</option>
+                      <optgroup label={tr('common.expenses')}>
                         {expCats.map((c) => (
                           <option key={c.id} value={`c:${c.id}`}>
                             {c.name}
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="Wpływy">
+                      <optgroup label={tr('common.income')}>
                         {incCats.map((c) => (
                           <option key={c.id} value={`c:${c.id}`}>
                             {c.name}
                           </option>
                         ))}
                       </optgroup>
-                      <option value="t:">⇄ Przelew własny</option>
+                      <option value="t:">{tr('rules.ownTransferOpt')}</option>
                     </select>
                     <button className="btn btn-ghost btn-sm" onClick={() => patchMany(visIdx.filter((i) => rows[i].duplicate !== 'exact' || tab === 'dup'), () => ({ include: true }))}>
-                      Uwzględnij
+                      {tr('importReview.include')}
                     </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => patchMany(visIdx, () => ({ include: false }))}>
-                      Pomiń
+                      {tr('importReview.skip')}
                     </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => patchMany(visIdx, () => ({ removed: true }))}>
-                      Usuń
+                      {tr('common.delete')}
                     </button>
                   </div>
                 )}
@@ -766,7 +763,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
 
               {visible.length === 0 ? (
                 <div className="empty">
-                  <div className="empty-title">{tab === 'uncat' ? 'Wszystko ma kategorię 👌' : 'Brak pozycji'}</div>
+                  <div className="empty-title">{tab === 'uncat' ? tr('importReview.allCategorized') : tr('importReview.noItems')}</div>
                 </div>
               ) : (
                 visible.map(({ r, i }) => {
@@ -779,26 +776,26 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                           <input
                             type="checkbox"
                             checked={r.include}
-                            title={exact ? 'Duplikat — zaznacz, żeby dodać mimo to' : 'Uwzględnij'}
+                            title={exact ? tr('importReview.dupCheckTitle') : tr('importReview.include')}
                             onChange={(e) => patch(i, { include: e.target.checked })}
-                            aria-label="Uwzględnij"
+                            aria-label={tr('importReview.include')}
                           />
                         )}
                       </div>
                       <div className="rv-main">
                         <div className="rv-date">
                           {fmtDate(r.date)}
-                          {multi && ` · plik ${r.file_index + 1}`}
+                          {multi && tr('importReview.file', { n: r.file_index + 1 })}
                         </div>
                         <input
                           className={`inline-edit ${edited.has(r.hash) ? 'edited' : ''}`}
                           value={r.description}
                           onChange={(e) => patch(i, { description: e.target.value })}
-                          aria-label="Opis"
+                          aria-label={tr('importReview.descriptionAria')}
                         />
                         {r.title && r.counterparty && <div className="rv-sub">{r.title}</div>}
                         {(noteOpen.has(r.hash) || r.note) && (
-                          <input className="note-edit" placeholder="Notatka…" value={r.note ?? ''} onChange={(e) => patch(i, { note: e.target.value || null })} />
+                          <input className="note-edit" placeholder={tr('importReview.notePlaceholder')} value={r.note ?? ''} onChange={(e) => patch(i, { note: e.target.value || null })} />
                         )}
                         {dupInfo(r)}
                       </div>
@@ -807,24 +804,24 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                           <select
                             value={assignmentValue(r)}
                             onChange={(e) => (e.target.value === 'new' ? setNewCatFor(i) : assign(i, e.target.value))}
-                            aria-label="Kategoria"
+                            aria-label={tr('common.category')}
                           >
                             {options(r)}
                           </select>
                           {r.type === 'income' && isRefundRow(r) ? (
                             <div className="reason refund-link">
-                              ↩ zwrot do: {r.refund_of_label}{' '}
+                              {tr('importReview.refundTo', { label: r.refund_of_label })}{' '}
                               <button
                                 type="button"
                                 className="link-btn"
                                 onClick={() => patch(i, { refund_of_id: null, refund_of_hash: null, refund_of_label: null, reason: null })}
-                                title="To nie jest zwrot za ten wydatek"
+                                title={tr('importReview.notRefundTitle')}
                               >
-                                odepnij
+                                {tr('importReview.unpin')}
                               </button>
                             </div>
                           ) : (
-                            r.reason && <div className={`reason ${learned ? 'learned' : ''}`}>{r.reason}</div>
+                            r.reason && <div className={`reason ${learned ? 'learned' : ''}`}>{reasonLabel(r.reason)}</div>
                           )}
                         </div>
                         {actions(i, r, 'mobile-actions')}
@@ -845,26 +842,23 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
               <summary>
                 <span>🧠</span>
                 <span>
-                  <strong>Zapamiętam na przyszłość</strong>
+                  <strong>{tr('importReview.learnTitle')}</strong>
                   <div className="small muted">
                     {activeLearn.length + createdRules.length
-                      ? `${activeLearn.length + createdRules.length} ${plural(activeLearn.length + createdRules.length, 'reguła', 'reguły', 'reguł')}`
-                      : 'przypisz kategorie, a reguły pojawią się tutaj'}
+                      ? tr('importReview.learnCount', { count: activeLearn.length + createdRules.length })
+                      : tr('importReview.learnEmpty')}
                   </div>
                 </span>
                 <span className="chev">▾</span>
               </summary>
               <div className="learn-body">
-                <p className="small muted">
-                  Kolejne transakcje z tych samych źródeł dostaną te kategorie automatycznie. Każdą regułę możesz poprawić (✎). Reguły znajdziesz potem w
-                  Ustawieniach → Reguły.
-                </p>
+                <p className="small muted">{tr('importReview.learnHint')}</p>
                 {createdRules.length > 0 && (
                   <>
-                    <div className="learn-sub">Dodane w tym imporcie</div>
+                    <div className="learn-sub">{tr('importReview.addedHere')}</div>
                     {createdRules.map((r) => (
                       <div key={`r${r.id}`} className="learn-item learn-item-saved">
-                        <span className="learn-saved-dot" title="Reguła jest już zapisana">✓</span>
+                        <span className="learn-saved-dot" title={tr('importReview.alreadySaved')}>✓</span>
                         <div style={{ minWidth: 0 }}>
                           <div className="learn-pattern-row">
                             <code className="truncate" title={[r.pattern, ...(r.extra_patterns ?? []).map((x) => x.pattern)].join(' · ')}>
@@ -874,29 +868,29 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                           </div>
                           <div className="learn-target">
                             <span className="muted">
-                              {FIELD_LABEL[r.field]} · {r.direction === 'expense' ? 'wydatki' : r.direction === 'income' ? 'wpływy' : 'wszystkie'} →
+                              {FIELD[r.field]} · {r.direction === 'expense' ? tr('proposals.dirExpense') : r.direction === 'income' ? tr('proposals.dirIncome') : tr('proposals.dirAll')} →
                             </span>
                             <strong>{targetLabel(ruleTarget(r), r.direction === 'income' ? 1 : -1)}</strong>
                             {r.shop_name && <span className="badge">🏪 {r.shop_name}</span>}
-                            {r.mark_recurring && <span className="badge badge-accent">↻ stały</span>}
-                            <span className="badge badge-accent">zapisana</span>
+                            {r.mark_recurring && <span className="badge badge-accent">{tr('rules.recurringBadge')}</span>}
+                            <span className="badge badge-accent">{tr('importReview.saved')}</span>
                           </div>
                           <div className="learn-actions">
                             <button type="button" className="btn btn-text btn-sm" onClick={() => setRuleFor(r)}>
-                              ✎ Edytuj
+                              {tr('importReview.editBtn')}
                             </button>
                             <button type="button" className="btn btn-text btn-sm" onClick={() => void removeCreated(r)}>
-                              Usuń
+                              {tr('common.delete')}
                             </button>
                           </div>
                         </div>
                       </div>
                     ))}
-                    {learnGroups.length > 0 && <div className="learn-sub">Zapamiętam po zatwierdzeniu</div>}
+                    {learnGroups.length > 0 && <div className="learn-sub">{tr('importReview.afterCommit')}</div>}
                   </>
                 )}
                 {learnGroups.length === 0 && createdRules.length === 0 && (
-                  <div className="small muted">Na razie nic nowego — wszystko rozpoznane wcześniejszymi regułami.</div>
+                  <div className="small muted">{tr('importReview.nothingNew')}</div>
                 )}
                 {learnGroups.map((g) => {
                   const off = g.conflict || learnOff.has(g.key)
@@ -907,7 +901,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                         type="checkbox"
                         checked={!off}
                         disabled={g.conflict}
-                        aria-label="Zapamiętaj"
+                        aria-label={tr('importReview.remember')}
                         onChange={(e) =>
                           setLearnOff((s) => {
                             const n = new Set(s)
@@ -926,27 +920,35 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                             {(d.extra_patterns?.length ?? 0) > 0 && <span className="badge">+{d.extra_patterns!.length}</span>}
                           </div>
                         ) : (
-                          <input type="text" value={learnPattern[g.key] ?? g.pattern} onChange={(e) => setLearnPattern((p) => ({ ...p, [g.key]: e.target.value }))} aria-label="Wzorzec" />
+                          <input type="text" value={learnPattern[g.key] ?? g.pattern} onChange={(e) => setLearnPattern((p) => ({ ...p, [g.key]: e.target.value }))} aria-label={tr('importReview.patternAria')} />
                         )}
                         <div className="learn-target">
                           <span className="muted">
-                            {FIELD_LABEL[d?.field ?? g.field]} · {(d?.direction ?? g.direction) === 'expense' ? 'wydatki' : (d?.direction ?? g.direction) === 'income' ? 'wpływy' : 'wszystkie'} →
+                            {FIELD[d?.field ?? g.field]} ·{' '}
+                            {(d?.direction ?? g.direction) === 'expense'
+                              ? tr('proposals.dirExpense')
+                              : (d?.direction ?? g.direction) === 'income'
+                                ? tr('proposals.dirIncome')
+                                : tr('proposals.dirAll')}{' '}
+                            →
                           </span>
                           <strong>{targetLabel(d ? ruleTarget(d) : g.value, g.direction === 'expense' ? -1 : 1)}</strong>
                           {(d?.shop_id || d?.shop_name) && (
-                            <span className="badge">🏪 {d.shop_name ?? shops.find((x) => x.id === d.shop_id)?.name ?? 'sklep'}</span>
+                            <span className="badge">🏪 {d.shop_name ?? shops.find((x) => x.id === d.shop_id)?.name ?? tr('importReview.shop')}</span>
                           )}
                           <span className="badge">{g.count}×</span>
-                          {g.change && <span className="badge badge-accent">zmiana</span>}
-                          {d?.mark_recurring && <span className="badge badge-accent">↻ stały</span>}
-                          {d && <span className="badge badge-accent">poprawiona</span>}
+                          {g.change && <span className="badge badge-accent">{tr('importReview.change')}</span>}
+                          {d?.mark_recurring && <span className="badge badge-accent">{tr('rules.recurringBadge')}</span>}
+                          {d && <span className="badge badge-accent">{tr('importReview.corrected')}</span>}
                         </div>
                         {g.conflict ? (
-                          <div className="tiny warn-text" style={{ marginTop: 4 }}>Masz własną regułę dla tego źródła — zmień ją w Ustawieniach.</div>
+                          <div className="tiny warn-text" style={{ marginTop: 4 }}>
+                            {tr('importReview.ownRuleConflict')}
+                          </div>
                         ) : (
                           <div className="learn-actions">
                             <button type="button" className="btn btn-text btn-sm" onClick={() => setDraftKey(g.key)}>
-                              ✎ Edytuj
+                              {tr('importReview.editBtn')}
                             </button>
                             {d && (
                               <button
@@ -960,7 +962,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                                   })
                                 }
                               >
-                                ↺ Cofnij poprawki
+                                {tr('importReview.undoCorrections')}
                               </button>
                             )}
                           </div>
@@ -977,7 +979,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
 
       {ruleFor && (
         <RuleForm
-          title={ruleFor.id ? 'Edytuj regułę (zmiany zastosuję od razu w tym imporcie)' : 'Nowa reguła (zastosuję ją od razu w tym imporcie)'}
+          title={ruleFor.id ? tr('importReview.editRuleTitle') : tr('importReview.newRuleFormTitle')}
           initial={ruleFor}
           onClose={() => setRuleFor(null)}
           importRows={ruleRows}
@@ -993,7 +995,7 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
           if (!g) return null
           return (
             <RuleForm
-              title="Reguła do zapamiętania (zapiszę ją przy zatwierdzeniu importu)"
+              title={tr('importReview.draftTitle')}
               initial={learnDraft(g)}
               onClose={() => setDraftKey(null)}
               importRows={ruleRows}
@@ -1010,26 +1012,26 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
       )}
       <footer className="review-foot">
         <div className="review-summary">
-          <strong>Do dodania: {toImport.length}</strong>
+          <strong>{tr('importReview.toAdd', { count: toImport.length })}</strong>
           <span className="neg">{money(sums.expense)}</span>
           <span className="pos">+{money(sums.income)}</span>
           {sums.saving !== 0 && <span className="sav">◎ {money(sums.saving)}</span>}
           {sums.transfers > 0 && <span className="trf">⇄ {sums.transfers}</span>}
-          {skippedDup > 0 && <span className="muted">duplikaty: {skippedDup}</span>}
+          {skippedDup > 0 && <span className="muted">{tr('importReview.duplicates', { count: skippedDup })}</span>}
         </div>
         <div className="page-actions">
           <button className="btn btn-ghost" onClick={() => close()}>
-            Anuluj
+            {tr('common.cancel')}
           </button>
           <button className="btn btn-primary" disabled={busy || toImport.length === 0} onClick={() => setConfirming(true)}>
-            Zatwierdź {toImport.length}
+            {tr('importReview.commit', { count: toImport.length })}
           </button>
         </div>
       </footer>
 
       {asking && (
         <CloseConfirm
-          text="Porzucić import? Twoje poprawki (kategorie, opisy, pominięte pozycje) zostaną utracone — nic nie zostało jeszcze zapisane."
+          text={tr('importReview.abandon')}
           onStay={() => setAsking(false)}
           onDiscard={() => {
             setAsking(false)
@@ -1038,23 +1040,21 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
         />
       )}
       {confirming && (
-        <Modal title="Dodać do bazy?" onClose={() => setConfirming(false)} dirty={false}>
+        <Modal title={tr('importReview.confirmTitle')} onClose={() => setConfirming(false)} dirty={false}>
           <div className="form">
             {decide.length > 0 && (
               <div className="decide">
                 <div className="decide-head">
                   <div>
-                    <strong>Duplikaty i podobne ({decide.length})</strong>
-                    <div className="tiny muted">
-                      Duplikaty (ta sama kwota, dzień i rachunek) domyślnie pomijamy, podobne — dodajemy. Każdą decyzję możesz zmienić.
-                    </div>
+                    <strong>{tr('importReview.dupAndSimilar', { count: decide.length })}</strong>
+                    <div className="tiny muted">{tr('importReview.dupHint')}</div>
                   </div>
                   <div className="row" style={{ gap: 6 }}>
                     <button className="btn btn-ghost btn-sm" onClick={() => patchMany(decide.map((d) => d.i), () => ({ include: true }))}>
-                      Dodaj wszystkie
+                      {tr('importReview.addAll')}
                     </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => patchMany(decide.map((d) => d.i), () => ({ include: false }))}>
-                      Pomiń wszystkie
+                      {tr('importReview.skipAll')}
                     </button>
                   </div>
                 </div>
@@ -1063,25 +1063,25 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
                     <li key={r.hash}>
                       <div className="decide-main">
                         <div className="dupe-line">
-                          <span className={`dup-badge ${r.duplicate === 'exact' ? 'exact' : ''}`}>{r.duplicate === 'exact' ? 'duplikat' : 'podobna'}</span>
+                          <span className={`dup-badge ${r.duplicate === 'exact' ? 'exact' : ''}`}>{r.duplicate === 'exact' ? tr('importReview.dupBadge') : tr('importReview.similarBadge')}</span>
                           <span className="tiny muted nowrap">{fmtDate(r.date)}</span>
                           <span className="truncate">{r.description}</span>
                           <span className={`amount small ${r.amount < 0 ? 'neg' : 'pos'}`}>{money(r.amount, r.currency)}</span>
                         </div>
                         {r.duplicate_of && (
                           <div className="tiny muted">
-                            ↳ {r.duplicate_of.source === 'file' ? `w pliku „${r.duplicate_of.filename}”` : 'już jest'}: {fmtDate(r.duplicate_of.date)} ·{' '}
-                            {r.duplicate_of.description || '(brak opisu)'}
+                            ↳ {r.duplicate_of.source === 'file' ? tr('importReview.inFile', { name: r.duplicate_of.filename }) : tr('importReview.alreadyExists')}:{' '}
+                            {fmtDate(r.duplicate_of.date)} · {r.duplicate_of.description || tr('common.noDescription')}
                             {r.duplicate_of.account_name ? ` · ${r.duplicate_of.account_name}` : ''} — {r.duplicate_reason}
                           </div>
                         )}
                       </div>
                       <div className="segmented segmented-sm decide-toggle">
                         <button className={`seg ${r.include ? 'active' : ''}`} onClick={() => patch(i, { include: true })}>
-                          Dodaj
+                          {tr('common.add')}
                         </button>
                         <button className={`seg ${!r.include ? 'active' : ''}`} onClick={() => patch(i, { include: false })}>
-                          Pomiń
+                          {tr('importReview.skip')}
                         </button>
                       </div>
                     </li>
@@ -1091,44 +1091,44 @@ export function ImportReview({ files, bank, initial, accountIds: initialAccounts
             )}
             <ul className="list-rows" style={{ margin: 0 }}>
               <li className="list-row">
-                <span className="list-main">Wydatki ({plain.filter((r) => r.amount < 0).length})</span>
+                <span className="list-main">{tr('importReview.expensesCount', { count: plain.filter((r) => r.amount < 0).length })}</span>
                 <span className="amount neg">{money(sums.expense)}</span>
               </li>
               <li className="list-row">
-                <span className="list-main">Wpływy ({plain.filter((r) => r.amount > 0).length})</span>
+                <span className="list-main">{tr('importReview.incomeCount', { count: plain.filter((r) => r.amount > 0).length })}</span>
                 <span className="amount pos">{money(sums.income)}</span>
               </li>
               {toImport.some((r) => isSaving(r.type)) && (
                 <li className="list-row">
-                  <span className="list-main">Oszczędności ({toImport.filter((r) => isSaving(r.type)).length})</span>
+                  <span className="list-main">{tr('importReview.savingsCount', { count: toImport.filter((r) => isSaving(r.type)).length })}</span>
                   <span className="amount sav">{money(sums.saving)}</span>
                 </li>
               )}
               {sums.transfers > 0 && (
                 <li className="list-row">
-                  <span className="list-main">Przelewy własne — poza statystykami</span>
+                  <span className="list-main">{tr('importReview.ownTransfers')}</span>
                   <span className="muted">{sums.transfers}</span>
                 </li>
               )}
             </ul>
             <p className="small muted">
-              Pominięte: {live.length - toImport.length} (duplikaty: {skippedDup}) · usunięte: {counts.removed}
-              {counts.uncat > 0 && ` · bez kategorii: ${counts.uncat}`}
-              {activeLearn.length > 0 && ` · zapamiętam ${activeLearn.length} ${plural(activeLearn.length, 'regułę', 'reguły', 'reguł')}`}
+              {tr('importReview.skippedSummary', { skipped: live.length - toImport.length, dup: skippedDup, removed: counts.removed })}
+              {counts.uncat > 0 && tr('importReview.uncatSummary', { count: counts.uncat })}
+              {activeLearn.length > 0 && tr('importReview.learnSummary', { count: activeLearn.length })}
             </p>
             <p className="tiny muted">
               {preview.files
                 .map((f, i) => ({ f, i }))
                 .filter(({ f }) => !f.error)
-                .map(({ f, i }) => `${f.filename} → ${accounts.find((a) => a.id === accountIds[i])?.name ?? 'bez rachunku'} (${BANK_LABEL[f.bank ?? ''] ?? f.bank})`)
+                .map(({ f, i }) => `${f.filename} → ${accounts.find((a) => a.id === accountIds[i])?.name ?? tr('importReview.noAccount')} (${BANK_LABEL[f.bank ?? ''] ?? f.bank})`)
                 .join(' · ')}
             </p>
             <div className="sheet-actions">
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
-                Wróć
+                {tr('importReview.back')}
               </button>
               <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={commit} disabled={busy}>
-                {busy ? 'Zapisywanie…' : `Dodaj ${toImport.length}`}
+                {busy ? tr('common.saving') : tr('importReview.addN', { count: toImport.length })}
               </button>
             </div>
           </div>

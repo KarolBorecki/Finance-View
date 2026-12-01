@@ -17,6 +17,7 @@ frontend/dist
 frontend/dist-iphone
 frontend/dist-ios
 frontend/ios
+frontend/android
 
 samples
 deploy

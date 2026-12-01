@@ -4,6 +4,7 @@ import { api } from '../api'
 import { Avatar, AVATARS } from '../components/avatars'
 import { ErrorBox } from '../components/ui'
 import { useAuth, useToast } from '../context'
+import { t } from '../i18n'
 
 /** Ustawienia → Konto: nazwa, nazwa użytkownika (login), obrazek profilowy i wylogowanie. */
 export function AccountSection() {
@@ -19,7 +20,7 @@ export function AccountSection() {
   async function save(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!name.trim()) return setError('Wpisz nazwę')
+    if (!name.trim()) return setError(t('profile.nameRequired'))
     setBusy(true)
     try {
       const body: { name?: string; username?: string } = { name: name.trim() }
@@ -27,7 +28,7 @@ export function AccountSection() {
       const u = await api.updateMe(body)
       updateUser(u)
       setUsername(u.username)
-      toast(body.username ? 'Zapisano — od teraz logujesz się nową nazwą użytkownika' : 'Zapisano')
+      toast(body.username ? t('profile.savedUsername') : t('profile.saved'))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -50,18 +51,18 @@ export function AccountSection() {
           <Avatar id={user.avatar} name={name || user.name} size={72} />
           <div style={{ minWidth: 0 }}>
             <div className="account-name truncate">{name.trim() || user.name}</div>
-            <div className="small muted">{local ? 'Tryb lokalny — dane na tym urządzeniu' : `@${user.username}`}</div>
+            <div className="small muted">{local ? t('profile.localMode') : `@${user.username}`}</div>
           </div>
         </div>
         <form className="form" onSubmit={save}>
           <label>
-            Nazwa
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="np. Ania" autoComplete="name" />
-            <span className="field-hint">Widać ją w menu i na powitaniu.</span>
+            {t('profile.name')}
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder={t('profile.namePlaceholder')} autoComplete="name" />
+            <span className="field-hint">{t('profile.nameHint')}</span>
           </label>
           {!local && (
             <label>
-              Nazwa użytkownika (login)
+              {t('profile.username')}
               <input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -71,14 +72,14 @@ export function AccountSection() {
                 spellCheck={false}
                 autoComplete="username"
               />
-              <span className="field-hint">Używasz jej do logowania: 3–64 znaki — litery, cyfry oraz . _ @ + -</span>
+              <span className="field-hint">{t('profile.usernameHint')}</span>
             </label>
           )}
           <ErrorBox error={error} />
           <div className="form-actions">
             <span className="spacer" />
             <button className="btn btn-primary" disabled={busy || !changed}>
-              {busy ? 'Zapisywanie…' : 'Zapisz'}
+              {busy ? t('common.saving') : t('common.save')}
             </button>
           </div>
         </form>
@@ -87,21 +88,21 @@ export function AccountSection() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Obrazek profilowy</h3>
-            <div className="sub">Wybierz jeden z obrazków — widać go w górnym pasku.</div>
+            <h3>{t('profile.avatar')}</h3>
+            <div className="sub">{t('profile.avatarHint')}</div>
           </div>
         </div>
-        <div className="avatar-grid" role="radiogroup" aria-label="Obrazek profilowy">
+        <div className="avatar-grid" role="radiogroup" aria-label={t('profile.avatar')}>
           <button
             type="button"
             role="radio"
             aria-checked={!user.avatar}
             className={`avatar-opt ${!user.avatar ? 'active' : ''}`}
             onClick={() => void pick('')}
-            title="Bez obrazka — pierwsza litera nazwy"
+            title={t('profile.noAvatarTitle')}
           >
             <Avatar name={user.name} size={56} />
-            <span className="tiny">Inicjał</span>
+            <span className="tiny">{t('profile.initial')}</span>
           </button>
           {AVATARS.map((a) => (
             <button
@@ -123,21 +124,21 @@ export function AccountSection() {
         {local ? (
           <div className="toggle-row">
             <div>
-              <div className="strong">Bez logowania</div>
-              <div className="small muted">W trybie lokalnym nie ma konta na serwerze — dane są tylko na tym urządzeniu.</div>
+              <div className="strong">{t('profile.noLogin')}</div>
+              <div className="small muted">{t('profile.noLoginHint')}</div>
             </div>
             <NavLink className="btn btn-ghost btn-sm" to="/ustawienia?s=dane">
-              Dane i kopia
+              {t('profile.dataBackup')}
             </NavLink>
           </div>
         ) : (
           <div className="toggle-row">
             <div>
-              <div className="strong">Wyloguj się</div>
-              <div className="small muted">Zalogowany jako @{user.username}. Dane zostają na serwerze.</div>
+              <div className="strong">{t('profile.logoutTitle')}</div>
+              <div className="small muted">{t('profile.loggedAs', { username: user.username })}</div>
             </div>
             <button className="btn btn-ghost btn-sm" onClick={logout}>
-              Wyloguj
+              {t('profile.logout')}
             </button>
           </div>
         )}

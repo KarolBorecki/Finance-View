@@ -24,3 +24,9 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Android (wyniki budowania i pliki lokalne — reszta w frontend/android/.gitignore)
+frontend/android/local.properties
+frontend/android/keystore.properties
+*.jks
+*.keystore

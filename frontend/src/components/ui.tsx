@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { ResponsiveContainer } from 'recharts'
+import { useTranslation } from 'react-i18next'
+import { t as tr } from '../i18n'
 import { PRESETS, useData, usePeriod, type PresetId } from '../context'
 import { money, pct } from '../format'
 import { AccountOptions } from './AccountOptions'
@@ -89,18 +92,19 @@ const isTop = (id: string) => modalStack[modalStack.length - 1] === id
 /** Pytanie „zamknąć bez zapisywania?” (w oknie albo w imporcie). */
 export function CloseConfirm({ onStay, onDiscard, text }: { onStay: () => void; onDiscard: () => void; text?: string }) {
   const stayRef = useRef<HTMLButtonElement>(null)
+  const { t } = useTranslation()
   useEffect(() => stayRef.current?.focus(), [])
   return (
     <div className="close-confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onStay()}>
-      <div className="close-confirm" role="alertdialog" aria-modal="true" aria-label="Niezapisane zmiany">
-        <div className="strong">Masz niezapisane zmiany</div>
-        <div className="small muted">{text ?? 'Zamknąć okno bez zapisywania? Wprowadzone zmiany zostaną utracone.'}</div>
+      <div className="close-confirm" role="alertdialog" aria-modal="true" aria-label={t('ui.unsavedAria')}>
+        <div className="strong">{t('ui.unsavedTitle')}</div>
+        <div className="small muted">{text ?? t('ui.unsavedText')}</div>
         <div className="close-confirm-actions">
           <button type="button" className="btn btn-ghost" ref={stayRef} onClick={onStay}>
-            Wróć do edycji
+            {t('ui.backToEdit')}
           </button>
           <button type="button" className="btn btn-danger" onClick={onDiscard}>
-            Zamknij bez zapisu
+            {t('ui.closeWithoutSaving')}
           </button>
         </div>
       </div>
@@ -293,7 +297,7 @@ export function Modal({
           <h2>{title}</h2>
           <div className="row">
             {actions}
-            <button className="icon-btn" onClick={requestClose} aria-label="Zamknij">
+            <button className="icon-btn" onClick={requestClose} aria-label={tr('common.close')}>
               ✕
             </button>
           </div>
@@ -319,8 +323,8 @@ export function AccountFilter() {
   const { accountId, setAccountId } = usePeriod()
   if (accounts.length === 0) return null
   return (
-    <select value={accountId ?? ''} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)} aria-label="Rachunek">
-      <option value="">Wszystkie rachunki</option>
+    <select value={accountId ?? ''} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)} aria-label={tr('common.account')}>
+      <option value="">{tr('common.allAccounts')}</option>
       <AccountOptions accounts={accounts} />
     </select>
   )
@@ -331,7 +335,7 @@ export function PeriodPicker({ withAccount = true }: { withAccount?: boolean }) 
   const { preset, period, setPreset, setCustom } = usePeriod()
   return (
     <div className="filters-bar">
-      <select value={preset} onChange={(e) => setPreset(e.target.value as PresetId)} aria-label="Okres">
+      <select value={preset} onChange={(e) => setPreset(e.target.value as PresetId)} aria-label={tr('common.period')}>
         {PRESETS.map((p) => (
           <option key={p.id} value={p.id}>
             {p.label}
@@ -340,8 +344,8 @@ export function PeriodPicker({ withAccount = true }: { withAccount?: boolean }) 
       </select>
       {preset === 'custom' && (
         <>
-          <input type="date" value={period.date_from ?? ''} onChange={(e) => setCustom({ ...period, date_from: e.target.value })} aria-label="Od" />
-          <input type="date" value={period.date_to ?? ''} onChange={(e) => setCustom({ ...period, date_to: e.target.value })} aria-label="Do" />
+          <input type="date" value={period.date_from ?? ''} onChange={(e) => setCustom({ ...period, date_from: e.target.value })} aria-label={tr('common.from')} />
+          <input type="date" value={period.date_to ?? ''} onChange={(e) => setCustom({ ...period, date_to: e.target.value })} aria-label={tr('common.to')} />
         </>
       )}
       {withAccount && <AccountFilter />}
@@ -400,12 +404,23 @@ export function Kpi({
   )
 }
 
+/** Kontener wykresu: wysokość bazowa × skala z ustawień wyglądu (CSS --chart-scale). */
+export function ChartBox({ h, children }: { h: number; children: ReactNode }) {
+  return (
+    <div className="chart-box" style={{ ['--h' as string]: `${h}px` } as CSSProperties}>
+      <ResponsiveContainer width="100%" height="100%">
+        {children as React.ReactElement}
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
 export function Dot({ color }: { color: string }) {
   return <span className="dot" style={{ background: color }} />
 }
 
 export function CategoryChip({ name, color }: { name: string | null; color: string | null }) {
-  if (!name) return <span className="chip chip-empty">Bez kategorii</span>
+  if (!name) return <span className="chip chip-empty">{tr('common.uncategorized')}</span>
   return (
     <span className="chip" style={{ ['--c' as string]: color ?? '#8b8b93' }}>
       {name}
@@ -436,7 +451,7 @@ export function ErrorBox({ error }: { error: string | null }) {
 }
 
 export function Loading() {
-  return <div className="loading">Wczytywanie…</div>
+  return <div className="loading">{tr('common.loading')}</div>
 }
 
 /** Pobieranie danych z automatycznym przeładowaniem po zmianie zależności. */
@@ -517,10 +532,10 @@ export function Amount({ value, type, currency, orig }: { value: number; type: T
 export function TxTarget({ t }: { t: Transaction }) {
   const linked = t.pair_id ? ' ✓' : ''
   if (t.type === 'transfer_out' || t.type === 'transfer_in') {
-    const other = t.transfer_account_name ?? 'inny rachunek'
+    const other = t.transfer_account_name ?? tr('common.otherAccount')
     const label = t.type === 'transfer_out' ? `${t.account_name ?? '?'} → ${other}` : `${other} → ${t.account_name ?? '?'}`
     return (
-      <span className="chip chip-transfer" title={t.pair_id ? 'Przelew własny — obie strony zapisane' : 'Przelew własny'}>
+      <span className="chip chip-transfer" title={t.pair_id ? tr('ui.ownTransferPaired') : tr('ui.ownTransfer')}>
         ⇄ {label}
         {linked}
       </span>
@@ -528,10 +543,10 @@ export function TxTarget({ t }: { t: Transaction }) {
   }
   if (t.savings_goal_name) {
     const goal = `◎ ${t.savings_goal_name}`
-    const acc = t.account_name ?? (t.pair_id ? 'inny cel' : null)
+    const acc = t.account_name ?? (t.pair_id ? tr('common.otherGoal') : null)
     const label = acc ? (t.type === 'saving_deposit' ? `${acc} → ${goal}` : `${goal} → ${acc}`) : goal
     return (
-      <span className="chip chip-saving" title="Przelew własny z udziałem celu oszczędnościowego">
+      <span className="chip chip-saving" title={tr('ui.goalTransfer')}>
         {label}
         {linked}
       </span>
@@ -549,18 +564,18 @@ export function TxTags({ t }: { t: Transaction }) {
   return (
     <>
       {t.refund_of_id ? (
-        <span className="tx-tag tx-tag-refund" title={t.refund_of_label ? `Zwrot za: ${t.refund_of_label}` : 'Zwrot za wydatek'}>
-          ↩ zwrot
+        <span className="tx-tag tx-tag-refund" title={t.refund_of_label ? tr('ui.refundFor', { label: t.refund_of_label }) : tr('ui.refundForExpense')}>
+          {tr('ui.refundTag')}
         </span>
       ) : null}
       {t.refunded ? (
-        <span className="tx-tag tx-tag-refund" title="Część lub całość tego wydatku wróciła zwrotem">
-          zwrócono {money(t.refunded)}
+        <span className="tx-tag tx-tag-refund" title={tr('ui.refundedTitle')}>
+          {tr('ui.refunded', { amount: money(t.refunded) })}
         </span>
       ) : null}
       {t.recurring_id ? (
-        <span className="tx-tag tx-tag-recurring" title={t.recurring_name ? `Wydatek stały: ${t.recurring_name}` : 'Wydatek stały'}>
-          ↻ stała
+        <span className="tx-tag tx-tag-recurring" title={t.recurring_name ? tr('ui.recurringTitle', { name: t.recurring_name }) : tr('ui.recurringTitleShort')}>
+          {tr('ui.recurringTag')}
         </span>
       ) : null}
       {t.shop_name ? <ShopBadge name={t.shop_name} color={shop?.color} icon={shop?.icon} className="tx-tag truncate" /> : null}
@@ -581,7 +596,7 @@ export function ShopBadge({
   className?: string
 }) {
   return (
-    <span className={`${className} shop-look`} title={`Sklep: ${name}`} style={color ? ({ ['--shop' as string]: color } as CSSProperties) : undefined}>
+    <span className={`${className} shop-look`} title={tr('ui.shop', { name })} style={color ? ({ ['--shop' as string]: color } as CSSProperties) : undefined}>
       <span aria-hidden>{icon || '🏪'}</span> {name}
     </span>
   )

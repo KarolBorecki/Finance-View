@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { AccountOptions } from './AccountOptions'
 import { useData, usePeriod, useToast } from '../context'
-import { fmtDate, money, plural } from '../format'
+import { fmtDate, money } from '../format'
+import { locale } from '../i18n'
 import type { CategoryKind, Transaction } from '../types'
 import { useProposals } from './RuleProposals'
 import { TransactionForm } from './TransactionForm'
@@ -12,12 +14,12 @@ import { ErrorBox, Loading, useLoad } from './ui'
 const PAGE = 25
 
 const SORTS = [
-  ['-date', 'Najnowsze'],
-  ['date', 'Najstarsze'],
-  ['-amount', 'Najwyższa kwota'],
-  ['amount', 'Najniższa kwota'],
-  ['name', 'Nazwa A–Z'],
-  ['-name', 'Nazwa Z–A'],
+  ['-date', 'catTx.sort.newest'],
+  ['date', 'catTx.sort.oldest'],
+  ['-amount', 'catTx.sort.amountDesc'],
+  ['amount', 'catTx.sort.amountAsc'],
+  ['name', 'catTx.sort.nameAsc'],
+  ['-name', 'catTx.sort.nameDesc'],
 ] as const
 type Sort = (typeof SORTS)[number][0]
 
@@ -50,6 +52,7 @@ export function CategoryTransactions({ categoryId, kind }: { categoryId: number 
   const navigate = useNavigate()
   const toast = useToast()
   const proposals = useProposals()
+  const { t } = useTranslation()
   const [busy, setBusy] = useState<number | null>(null)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [sort, setSort] = useState<Sort>('-date')
@@ -96,24 +99,24 @@ export function CategoryTransactions({ categoryId, kind }: { categoryId: number 
     setMaxRaw('')
   }
   const sum = page.data ? (kind === 'income' ? page.data.sum_income : page.data.sum_expense) : 0
-  const options = categories.filter((c) => c.kind === kind).sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  const options = categories.filter((c) => c.kind === kind).sort((a, b) => a.name.localeCompare(b.name, locale()))
   const label = (id: number | null) => {
     const c = categories.find((x) => x.id === id)
-    return c ? `${c.icon ? `${c.icon} ` : ''}${c.name}` : 'Bez kategorii'
+    return c ? `${c.icon ? `${c.icon} ` : ''}${c.name}` : t('common.uncategorized')
   }
 
-  async function move(t: Transaction, to: number | null) {
-    if (to === t.category_id) return
-    setBusy(t.id)
+  async function move(tx: Transaction, to: number | null) {
+    if (to === tx.category_id) return
+    setBusy(tx.id)
     try {
-      const r = await api.updateTransaction(t.id, payload(t, to))
+      const r = await api.updateTransaction(tx.id, payload(tx, to))
       bump()
-      if (r.proposal) proposals.show([{ ...r.proposal, transaction_id: t.id }])
+      if (r.proposal) proposals.show([{ ...r.proposal, transaction_id: tx.id }])
       else {
-        toast(`Przeniesiono do: ${label(to)}`, {
-          label: 'Cofnij',
+        toast(t('catTx.movedTo', { label: label(to) }), {
+          label: t('common.undo'),
           run: async () => {
-            await api.updateTransaction(t.id, payload({ ...t, category_id: to }, t.category_id), false)
+            await api.updateTransaction(tx.id, payload({ ...tx, category_id: to }, tx.category_id), false)
             bump()
           },
         })
@@ -130,21 +133,21 @@ export function CategoryTransactions({ categoryId, kind }: { categoryId: number 
     <div className="glass-sub span-2 cat-tx">
       <div className="card-head">
         <div>
-          <h3>Transakcje {page.data ? <span className="muted">({page.data.total})</span> : null}</h3>
-          <div className="sub">Wybierz inną kategorię z listy, aby przenieść transakcję. Dotknij opisu, aby edytować.</div>
+          <h3>{t('common.transactions')} {page.data ? <span className="muted">({page.data.total})</span> : null}</h3>
+          <div className="sub">{t('catTx.hint')}</div>
         </div>
         {categoryId !== null && (
           <button className="btn btn-text btn-sm" onClick={() => navigate(`/?kat=${categoryId}`)}>
-            Wszystkie transakcje →
+            {t('catTx.allTransactions')}
           </button>
         )}
       </div>
       <div className="cat-tx-tools">
-        <input type="search" className="cat-tx-search" placeholder="Szukaj w opisie, kontrahencie…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj transakcji" />
-        <select className="cat-tx-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sortowanie">
+        <input type="search" className="cat-tx-search" placeholder={t('catTx.searchPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('catTx.searchAria')} />
+        <select className="cat-tx-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('common.sort')}>
           {SORTS.map(([id, label]) => (
             <option key={id} value={id}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -154,68 +157,68 @@ export function CategoryTransactions({ categoryId, kind }: { categoryId: number 
           onClick={() => setShowFilters((v) => !v)}
           aria-expanded={showFilters}
         >
-          Filtry{activeFilters - (debounced ? 1 : 0) > 0 ? ` · ${activeFilters - (debounced ? 1 : 0)}` : ''}
+          {t('common.filters')}{activeFilters - (debounced ? 1 : 0) > 0 ? ` · ${activeFilters - (debounced ? 1 : 0)}` : ''}
         </button>
       </div>
       {showFilters && (
         <div className="cat-tx-filters">
           <label className="field">
-            <span>Rachunek</span>
+            <span>{t('common.account')}</span>
             <select value={account} onChange={(e) => setAccount(e.target.value)}>
-              <option value="">{period.account_id ? 'jak w nagłówku' : 'Wszystkie rachunki'}</option>
-              <option value="none">Bez rachunku</option>
+              <option value="">{period.account_id ? t('catTx.asInHeader') : t('common.allAccounts')}</option>
+              <option value="none">{t('common.noAccount')}</option>
               <AccountOptions accounts={accounts.filter((a) => !a.archived || String(a.id) === account)} />
             </select>
           </label>
           <label className="field">
-            <span>Kwota od</span>
+            <span>{t('catTx.amountFrom')}</span>
             <input inputMode="decimal" placeholder="0" value={minRaw} onChange={(e) => setMinRaw(e.target.value)} />
           </label>
           <label className="field">
-            <span>Kwota do</span>
-            <input inputMode="decimal" placeholder="bez limitu" value={maxRaw} onChange={(e) => setMaxRaw(e.target.value)} />
+            <span>{t('catTx.amountTo')}</span>
+            <input inputMode="decimal" placeholder={t('catTx.noLimit')} value={maxRaw} onChange={(e) => setMaxRaw(e.target.value)} />
           </label>
           {activeFilters > 0 && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>
-              Wyczyść
+              {t('common.clear')}
             </button>
           )}
         </div>
       )}
       {page.data && activeFilters > 0 && (
         <div className="tiny muted">
-          Pasuje {page.data.total} {plural(page.data.total, 'transakcja', 'transakcje', 'transakcji')} na łączną kwotę <strong className={`amount ${kind}`}>{money(sum)}</strong>
+          {t('catTx.matches', { count: page.data.total })} <strong className={`amount ${kind}`}>{money(sum)}</strong>
         </div>
       )}
       <ErrorBox error={page.error} />
       {!page.data ? (
         <Loading />
       ) : items.length === 0 ? (
-        <div className="small muted">{activeFilters > 0 ? 'Żadna transakcja nie pasuje do filtrów.' : 'Brak transakcji w tym okresie.'}</div>
+        <div className="small muted">{activeFilters > 0 ? t('catTx.noMatches') : t('catTx.noTx')}</div>
       ) : (
         <ul className="cat-tx-list">
-          {items.map((t) => (
-            <li key={t.id} className={busy === t.id ? 'busy' : ''}>
-              <button type="button" className="cat-tx-main" onClick={() => setEditing(t)}>
-                <span className="cat-tx-desc truncate">{t.counterparty || t.description || '(brak opisu)'}</span>
+          {items.map((tx) => (
+            <li key={tx.id} className={busy === tx.id ? 'busy' : ''}>
+              <button type="button" className="cat-tx-main" onClick={() => setEditing(tx)}>
+                <span className="cat-tx-desc truncate">{tx.counterparty || tx.description || t('common.noDescription')}</span>
                 <span className="tiny muted truncate">
-                  {fmtDate(t.date)}
-                  {t.account_name ? ` · ${t.account_name}` : ''}
-                  {t.counterparty && t.title ? ` · ${t.title}` : ''}
+                  {fmtDate(tx.date)}
+                  {tx.account_name ? ` · ${tx.account_name}` : ''}
+                  {tx.counterparty && tx.title ? ` · ${tx.title}` : ''}
                 </span>
               </button>
               <span className={`amount small ${kind}`}>
-                {t.currency !== 'PLN' && t.amount_orig != null ? money(t.amount_orig, t.currency) : money(t.amount)}
-                {t.currency !== 'PLN' && t.amount_orig != null && <span className="amount-sub">≈ {money(t.amount)}</span>}
+                {tx.currency !== 'PLN' && tx.amount_orig != null ? money(tx.amount_orig, tx.currency) : money(tx.amount)}
+                {tx.currency !== 'PLN' && tx.amount_orig != null && <span className="amount-sub">≈ {money(tx.amount)}</span>}
               </span>
               <select
                 className="cat-tx-select"
-                value={t.category_id ?? ''}
-                disabled={busy === t.id}
-                onChange={(e) => move(t, e.target.value ? Number(e.target.value) : null)}
-                aria-label={`Kategoria transakcji ${t.description}`}
+                value={tx.category_id ?? ''}
+                disabled={busy === tx.id}
+                onChange={(e) => move(tx, e.target.value ? Number(e.target.value) : null)}
+                aria-label={t('catTx.categoryOf', { name: tx.description })}
               >
-                <option value="">Bez kategorii</option>
+                <option value="">{t('common.uncategorized')}</option>
                 {options.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.icon ? `${c.icon} ` : ''}
@@ -229,7 +232,7 @@ export function CategoryTransactions({ categoryId, kind }: { categoryId: number 
       )}
       {page.data && page.data.total > items.length && (
         <button className="btn btn-ghost btn-sm btn-block" onClick={() => setMore({ criteria, limit: limit + PAGE * 2 })} disabled={page.loading}>
-          Pokaż więcej ({page.data.total - items.length})
+          {t('common.showMore', { count: page.data.total - items.length })}
         </button>
       )}
       {editing && (

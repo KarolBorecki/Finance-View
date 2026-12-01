@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../i18n'
 import { useData } from '../context'
 import { BANK_LABEL } from '../format'
 import { AccountOptions } from './AccountOptions'
@@ -10,11 +11,11 @@ const NEW = '__new__'
 export function AccountSelect({
   value,
   onChange,
-  emptyLabel = '— bez rachunku —',
+  emptyLabel = t('accountSelect.noAccount'),
   suggest,
   disabled,
   className,
-  ariaLabel = 'Rachunek',
+  ariaLabel = t('common.account'),
   allowGroups = false,
 }: {
   value: number | null
@@ -53,7 +54,7 @@ export function AccountSelect({
             }`
           }
         />
-        <option value={NEW}>＋ Nowy rachunek…</option>
+        <option value={NEW}>{t('accountSelect.newAccount')}</option>
       </select>
       {creating && (
         <AccountForm

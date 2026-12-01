@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../i18n'
 import { fmtDate, money } from '../format'
 import type { RefundCandidate } from '../types'
 import { useRefundCandidates, type RefundQuery } from './refunds'
@@ -13,24 +14,24 @@ export function RefundPicker({ query, onPick, onClose }: { query: RefundQuery; o
   const [q, setQ] = useState('')
   const { items, error } = useRefundCandidates(query, q.trim())
   return (
-    <div className="refund-picker" role="group" aria-label="Wybierz wydatek, którego dotyczy zwrot">
+    <div className="refund-picker" role="group" aria-label={t('refund.pickAria')}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div className="strong small">Za który wydatek jest ten zwrot?</div>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Zamknij wybór wydatku">
+        <div className="strong small">{t('refund.which')}</div>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label={t('refund.closeAria')}>
           ✕
         </button>
       </div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Szukaj po opisie lub kontrahencie (dowolna kwota)" aria-label="Szukaj wydatku" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('refund.searchPlaceholder')} aria-label={t('refund.searchAria')} />
       <p className="tiny muted" style={{ margin: 0 }}>
         {q.trim()
-          ? 'Wyniki wyszukiwania z ostatniego roku — bez względu na kwotę.'
-          : 'Wcześniejsze wydatki z ostatniego roku z tą samą albo podobną kwotą (±25%).'}
+          ? t('refund.searchNote')
+          : t('refund.defaultNote')}
       </p>
       {error && <div className="small t-expense">{error}</div>}
       {items === null ? (
-        <div className="small muted">Szukam…</div>
+        <div className="small muted">{t('refund.searching')}</div>
       ) : items.length === 0 ? (
-        <div className="small muted">{q.trim() ? 'Nic nie znaleziono.' : 'Brak pasujących wydatków — spróbuj wyszukać po nazwie.'}</div>
+        <div className="small muted">{q.trim() ? t('refund.nothingFound') : t('refund.noMatches')}</div>
       ) : (
         <ul className="refund-list">
           {items.map((c) => (
@@ -44,7 +45,7 @@ export function RefundPicker({ query, onPick, onClose }: { query: RefundQuery; o
                 <span className="tiny muted">
                   {c.reason}
                   {c.transaction.category_name ? ` · ${c.transaction.category_name}` : ''}
-                  {c.transaction.refunded ? ` · zwrócono już ${money(c.transaction.refunded)}, zostało ${money(c.remaining)}` : ''}
+                  {c.transaction.refunded ? t('refund.alreadyRefunded', { refunded: money(c.transaction.refunded), remaining: money(c.remaining) }) : ''}
                 </span>
               </button>
             </li>

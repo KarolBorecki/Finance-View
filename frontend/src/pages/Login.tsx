@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { BrandMark } from '../components/Layout'
 import { ErrorBox } from '../components/ui'
 import { useAuth } from '../context'
@@ -6,6 +7,7 @@ import { enableLocal } from '../mode'
 
 export function LoginPage() {
   const { login, register } = useAuth()
+  const { t } = useTranslation()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -16,7 +18,7 @@ export function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (mode === 'register' && password !== repeat) return setError('Hasła nie są takie same')
+    if (mode === 'register' && password !== repeat) return setError(t('login.passwordsDiffer'))
     setBusy(true)
     try {
       if (mode === 'login') await login(username, password)
@@ -33,13 +35,13 @@ export function LoginPage() {
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
           <BrandMark size={48} />
-          <h1>{mode === 'login' ? 'Finance View' : 'Nowe konto'}</h1>
+          <h1>{mode === 'login' ? 'Finance View' : t('login.newAccount')}</h1>
         </div>
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="Nazwa użytkownika"
-          aria-label="Nazwa użytkownika"
+          placeholder={t('login.username')}
+          aria-label={t('login.username')}
           autoComplete="username"
           autoCapitalize="none"
           autoFocus
@@ -49,8 +51,8 @@ export function LoginPage() {
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Hasło"
-          aria-label="Hasło"
+          placeholder={t('login.password')}
+          aria-label={t('login.password')}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           minLength={mode === 'register' ? 6 : undefined}
           required
@@ -60,18 +62,18 @@ export function LoginPage() {
             type="password"
             value={repeat}
             onChange={(e) => setRepeat(e.target.value)}
-            placeholder="Powtórz hasło"
-            aria-label="Powtórz hasło"
+            placeholder={t('login.repeatPassword')}
+            aria-label={t('login.repeatPassword')}
             autoComplete="new-password"
             required
           />
         )}
         <ErrorBox error={error} />
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
-          {busy ? 'Chwileczkę…' : mode === 'login' ? 'Zaloguj się' : 'Utwórz konto'}
+          {busy ? t('common.wait') : mode === 'login' ? t('login.signIn') : t('login.createAccount')}
         </button>
         <div className="login-switch">
-          {mode === 'login' ? 'Nie masz konta?' : 'Masz już konto?'}
+          {mode === 'login' ? t('login.noAccount') : t('login.haveAccount')}
           <button
             type="button"
             onClick={() => {
@@ -79,7 +81,7 @@ export function LoginPage() {
               setError(null)
             }}
           >
-            {mode === 'login' ? 'Załóż je' : 'Zaloguj się'}
+            {mode === 'login' ? t('login.register') : t('login.signIn')}
           </button>
         </div>
         <div className="login-switch">
@@ -90,7 +92,7 @@ export function LoginPage() {
               window.location.reload()
             }}
           >
-            Używaj bez serwera — dane tylko na tym urządzeniu
+            {t('login.useLocal')}
           </button>
         </div>
       </form>

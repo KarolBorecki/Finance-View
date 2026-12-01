@@ -1,27 +1,46 @@
+import { currentLang, locale, t } from './i18n'
 import type { TransactionType } from './types'
 
-const pln = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', minimumFractionDigits: 2 })
-const plnShort = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 })
+/** Formatery Intl tworzone raz na język (zmiana języka = nowe formatery). */
+const fmtCache = new Map<string, Intl.NumberFormat>()
+function nf(key: string, make: (loc: string) => Intl.NumberFormat): Intl.NumberFormat {
+  const loc = locale()
+  const k = `${loc}|${key}`
+  let f = fmtCache.get(k)
+  if (!f) {
+    f = make(loc)
+    fmtCache.set(k, f)
+  }
+  return f
+}
 
-const curFmt = new Map<string, Intl.NumberFormat>()
+/** Preferencje wyświetlania kwot z ustawień wyglądu. */
+const prefs = { decimals: 'always' as 'always' | 'never' }
+export function setFormatPrefs(p: Partial<typeof prefs>) {
+  Object.assign(prefs, p)
+}
+export function formatKey(): string {
+  return prefs.decimals
+}
 
 export function money(v: number | null | undefined, currency = 'PLN'): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '—'
-  if (currency && currency !== 'PLN') {
-    let f = curFmt.get(currency)
-    if (!f) {
-      try {
-        f = new Intl.NumberFormat('pl-PL', { style: 'currency', currency, minimumFractionDigits: 2 })
-      } catch {
-        // kod spoza ISO 4217 (np. własny skrót) — liczba + kod
-        const n = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        f = { format: (x: number) => `${n.format(x)} ${currency}` } as Intl.NumberFormat
-      }
-      curFmt.set(currency, f)
+  const cur = currency || 'PLN'
+  const digits = prefs.decimals === 'never' ? 0 : 2
+  return nf(`cur:${cur}:${digits}`, (loc) => {
+    try {
+      return new Intl.NumberFormat(loc, { style: 'currency', currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits })
+    } catch {
+      // kod spoza ISO 4217 (np. własny skrót) — liczba + kod
+      const n = new Intl.NumberFormat(loc, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+      return { format: (x: number) => `${n.format(x)} ${cur}` } as Intl.NumberFormat
     }
-    return f.format(v)
-  }
-  return pln.format(v)
+  }).format(v)
+}
+
+/** Liczba w formacie bieżącego języka. */
+export function num(v: number, maxDigits = 2): string {
+  return nf(`num:${maxDigits}`, (loc) => new Intl.NumberFormat(loc, { maximumFractionDigits: maxDigits })).format(v)
 }
 
 /** Kwota w walucie operacji, a dla walut obcych z dopiskiem równowartości w złotych. */
@@ -39,17 +58,16 @@ export function fmtPhone(p: string | null | undefined): string {
   return d.length > 9 ? `+${d.slice(0, -9)} ${pretty}` : pretty
 }
 
-const plnShort1 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 })
-
 export function moneyShort(v: number): string {
   // 1400 → „1,4 tys.” (a nie mylące „1 tys.”); od 10 tys. bez części ułamkowej
-  if (Math.abs(v) >= 1000) return `${(Math.abs(v) < 10000 ? plnShort1 : plnShort).format(v / 1000)} tys.`
-  return plnShort.format(v)
+  if (Math.abs(v) >= 1000) return t('format.thousands', { value: num(v / 1000, Math.abs(v) < 10000 ? 1 : 0) })
+  return num(v, 0)
 }
 
 export function pct(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined) return '—'
-  return `${(v * 100).toFixed(digits).replace('.', ',')}%`
+  const s = (v * 100).toFixed(digits)
+  return `${currentLang() === 'pl' ? s.replace('.', ',') : s}%`
 }
 
 /** Data lokalna w formacie YYYY-MM-DD (bez przesunięć strefy czasowej). */
@@ -66,38 +84,56 @@ export function today(): string {
 export function fmtDate(s: string | null | undefined): string {
   if (!s) return '—'
   const [y, m, d] = s.slice(0, 10).split('-')
-  return `${d}.${m}.${y}`
+  return currentLang() === 'pl' ? `${d}.${m}.${y}` : `${d}/${m}/${y}`
 }
 
-const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru']
-const MONTHS_FULL = [
-  'styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec',
-  'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień',
-]
+const MONTHS: Record<string, { short: string[]; full: string[] }> = {
+  pl: {
+    short: ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'],
+    full: ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'],
+  },
+  en: {
+    short: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    full: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  },
+}
+
+const WEEKDAYS: Record<string, { short: string[]; full: string[] }> = {
+  pl: {
+    short: ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'],
+    full: ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'],
+  },
+  en: {
+    short: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    full: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  },
+}
 
 export function monthLabel(key: string, full = false): string {
   const [y, m] = key.split('-')
-  const name = (full ? MONTHS_FULL : MONTHS)[Number(m) - 1]
+  const names = MONTHS[currentLang()] ?? MONTHS.pl
+  const name = (full ? names.full : names.short)[Number(m) - 1]
   return full ? `${name} ${y}` : `${name} ${y.slice(2)}`
 }
 
-export const TYPE_LABEL: Record<TransactionType, string> = {
-  expense: 'Wydatek',
-  income: 'Wpływ',
-  saving_deposit: 'Wpłata na oszczędności',
-  saving_withdrawal: 'Wypłata z oszczędności',
-  transfer_out: 'Przelew własny (wychodzący)',
-  transfer_in: 'Przelew własny (przychodzący)',
+/** Dzień tygodnia: 0 = poniedziałek … 6 = niedziela. */
+export function weekdayLabel(i: number, full = false): string {
+  const names = WEEKDAYS[currentLang()] ?? WEEKDAYS.pl
+  return (full ? names.full : names.short)[i] ?? ''
 }
 
-export const TYPE_SHORT: Record<TransactionType, string> = {
-  expense: 'Wydatek',
-  income: 'Wpływ',
-  saving_deposit: 'Oszczędności +',
-  saving_withdrawal: 'Oszczędności −',
-  transfer_out: 'Przelew własny',
-  transfer_in: 'Przelew własny',
+/** Obiekt z etykietami tłumaczonymi przy każdym odczycie (stałe modułu nadążają za zmianą języka). */
+export function translated<K extends string>(keys: readonly K[], label: (k: K) => string): Record<K, string> {
+  const o = {} as Record<K, string>
+  for (const k of keys) Object.defineProperty(o, k, { get: () => label(k), enumerable: true })
+  return o
 }
+
+const TX_TYPES = ['expense', 'income', 'saving_deposit', 'saving_withdrawal', 'transfer_out', 'transfer_in'] as const satisfies readonly TransactionType[]
+
+export const TYPE_LABEL: Record<TransactionType, string> = translated(TX_TYPES, (k) => t(`txType.long.${k}`))
+
+export const TYPE_SHORT: Record<TransactionType, string> = translated(TX_TYPES, (k) => t(`txType.short.${k}`))
 
 export const isTransfer = (t: TransactionType) => t === 'transfer_out' || t === 'transfer_in'
 export const isSaving = (t: TransactionType) => t === 'saving_deposit' || t === 'saving_withdrawal'
@@ -120,9 +156,7 @@ export const BANK_LABEL: Record<string, string> = {
   credit_agricole: 'Credit Agricole',
   revolut: 'Revolut',
   millennium: 'Bank Millennium',
-  screenshot: 'Screenshot',
-  manual: 'Ręcznie',
-  other: 'Inny bank',
+  ...translated(['screenshot', 'manual', 'other'] as const, (k) => t(`bank.${k}`)),
 }
 
 export const PALETTE = [
@@ -130,7 +164,8 @@ export const PALETTE = [
   '#c026d3', '#db2777', '#dc2626', '#ea580c', '#ca8a04', '#65a30d', '#64748b', '#78716c',
 ]
 
-/** Polska odmiana liczebników: 1 reguła, 2 reguły, 5 reguł. */
+/** Polska odmiana liczebników: 1 reguła, 2 reguły, 5 reguł.
+ * Tylko dla tekstów jeszcze nieprzetłumaczonych — w tłumaczeniach używaj `t(klucz, { count })`. */
 export function plural(n: number, one: string, few: string, many: string): string {
   if (n === 1) return one
   const d = n % 10
@@ -153,5 +188,5 @@ export const CURRENCY_CODES = ['PLN', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'NOK', 
 
 /** Numer z listy: rachunek po polsku z odstępami, końcówka karty jako „karta …1234”. */
 export function fmtIdentifier(n: string): string {
-  return /^\d{4}$/.test(n) ? `karta …${n}` : fmtAccount(n)
+  return /^\d{4}$/.test(n) ? t('format.card', { last4: n }) : fmtAccount(n)
 }

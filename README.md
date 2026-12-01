@@ -82,6 +82,59 @@ znika, gdy aplikacja jest gotowa. iOS potrafi pokazywać stary ekran startowy z 
 > Gdy Xcode zgłasza *„Brak zbudowanej aplikacji webowej”*, uruchom w `frontend` polecenie
 > `npm run build:ios` — folder `ios/App/App/public` jest generowany i nie trafia do repozytorium.
 
+## Android — natywna aplikacja (APK)
+
+Ta sama wersja „na telefon” co na iPhonie (tryb lokalny, bez serwera i logowania), zapakowana jako
+aplikacja na Androida 7.0+ ([Capacitor](https://capacitorjs.com), projekt w `frontend/android/`). Działa
+offline, ma własną ikonę i ekran startowy, a *Zapisz kopię* otwiera systemowe okno **Udostępnij**
+(Dysk Google, Gmail, menedżer plików…). Dane są w pamięci aplikacji i — jeśli w telefonie jest włączona
+kopia zapasowa Google — trafiają do niej razem z ustawieniami aplikacji.
+
+Potrzebne: **Node.js 22+** i **Android Studio** (zawiera JDK 21 i Android SDK) — na Linuksie, Windowsie
+albo macOS. Telefon: kabel USB z włączonym *debugowaniem USB* (*Ustawienia → Informacje o telefonie →*
+7× *Numer kompilacji*, potem *Opcje programisty → Debugowanie USB*) albo sam plik APK.
+
+**Z Android Studio:**
+```bash
+cd frontend
+npm install
+npm run android          # = npm run build:android (dist-ios → android/app/src/main/assets/public) + Android Studio
+```
+Na Linuksie, gdy Android Studio nie jest w `/usr/local/android-studio`, podaj ścieżkę:
+`export CAPACITOR_ANDROID_STUDIO_PATH=~/android-studio/bin/studio.sh` (albo otwórz w nim folder
+`frontend/android` ręcznie). Przy pierwszym otwarciu Android Studio pobiera Gradle i biblioteki — chwilę to trwa. Potem wybierz
+telefon (albo emulator) u góry i kliknij **▶ Run**. `npm run android:run` robi to samo bez otwierania
+Android Studio (wybór urządzenia w terminalu).
+
+**Sam plik APK (bez otwierania Android Studio):**
+```bash
+npm run android:apk      # → frontend/android/app/build/outputs/apk/debug/app-debug.apk
+```
+Wymaga Android SDK: Gradle szuka go w zmiennej `ANDROID_HOME` (np. `~/Android/Sdk` po instalacji Android
+Studio) albo w `frontend/android/local.properties` (`sdk.dir=/ścieżka/do/Sdk`). APK przenieś na telefon i
+otwórz (system zapyta o zgodę na instalację z nieznanego źródła) albo zainstaluj kablem:
+`adb install -r app-debug.apk`.
+
+**Wersja podpisana (release):** wersja debug jest podpisana kluczem testowym z Twojego komputera — na innym
+komputerze klucz będzie inny i aktualizacja „na wierzch” się nie uda. Do stałego używania utwórz raz własny
+klucz (instrukcja w `frontend/android/keystore.properties.example`), zapisz `keystore.properties` obok i:
+```bash
+npm run android:release  # → app-release.apk (instalacja) i app-release.aab (Google Play)
+```
+Klucz i hasła nie trafiają do repozytorium — zachowaj je: aktualizacje muszą być podpisane tym samym kluczem.
+
+Po zmianach w kodzie: `npm run build:android` i ponownie **▶ Run** (albo `npm run android:apk`) — dane w
+aplikacji zostają. Przed wydaniem nowej wersji zwiększ `versionCode` w `frontend/android/app/build.gradle`.
+Identyfikator aplikacji (`pl.kawakey.finanse`) jest w `capacitor.config.ts` i w `android/app/build.gradle`.
+
+**Ikona i ekran startowy:** `npm run android:assets` (wymaga Chrome) generuje ikonę adaptacyjną (tło i moneta
+z `public/icon.svg` jako osobne warstwy — launcher przycina je do koła, „squircle” itp.) oraz ekran startowy
+z logo z `#splash` w `index.html` na czarnym tle. Android 12+ pokazuje na starcie samo logo na środku —
+napis „Finance View” jest tylko w aplikacji. Po zmianie grafik uruchom skrypt ponownie.
+
+> Folder `android/app/src/main/assets/public` jest generowany (`npm run build:android`) i nie trafia do
+> repozytorium. Aplikacja na Androida używa tego samego zbudowanego katalogu `dist-ios` co iOS.
+
 ## Docker
 
 Jeden kontener z frontendem i API (FastAPI serwuje zbudowaną aplikację), baza SQLite w wolumenie
@@ -181,13 +234,32 @@ zorza / gradient / kropki / kratka / jednolite), **zaokrąglenia** (ostre / zwyk
 **czcionkę** (systemowa, Inter, Nunito, Manrope, Space Grotesk, Lora, JetBrains Mono — kroje są
 w aplikacji, więc działają też offline), **rozmiar tekstu** (mały / zwykły / duży / bardzo duży),
 **gęstość** (ciasna / kompaktowa / wygodna / przestronna — tylko odstępy, niezależnie od rozmiaru
-tekstu) i **efekt szkła** (wyłączony = lżej dla telefonu). Jest też *Przywróć domyślny wygląd*. Ustawienia zapisują się na koncie (albo na
+tekstu) i **efekt szkła** (wyłączony = lżej dla telefonu). Dalej: **rozmiar tekstu suwakiem** (12–21 px co pół
+piksela, z szybkimi wyborami), **wielkość przycisków i pól** (kompaktowe / zwykłe / duże — wygoda dotyku),
+**wysokość wykresów** (4 poziomy), **szerokość treści** na dużym ekranie (wąska … cały ekran), zaokrąglenia także
+**bez zaokrągleń**, **wysoki kontrast**, **ukrywanie kwot** (rozmycie; dotknięcie kwoty pokazuje ją na 3 s, szybki
+przełącznik w menu profilu), **kwoty bez groszy**, a dla telefonu: podpisy w dolnym pasku, **chowanie paska przy
+przewijaniu** i wyłączanie animacji. Jest też *Przywróć domyślny wygląd*.
+
+Na telefonie: **pociągnij w dół na górze strony, żeby odświeżyć**, dotknięcie aktywnej zakładki przewija do góry,
+przycisk **↑** po dłuższym przewinięciu, sekcje ustawień przyklejone pod górnym paskiem, poziome rzędy chipów
+z wygaszoną krawędzią (widać, że jest więcej), pola formularzy w rozmiarze z ustawień (na iPhonie
+wyłączone jest automatyczne powiększanie ekranu przy wejściu w pole; powiększanie dwoma palcami działa) i przyciski o wysokości min. ~40 px. Ustawienia zapisują się na koncie (albo na
 urządzeniu w trybie lokalnym).
+
+**Język interfejsu** (*Ustawienia → Wygląd → Język*): polski (domyślny) albo angielski — zmiana
+działa od razu i jest zapamiętywana na urządzeniu. Tłumaczenia obsługuje
+[i18next](https://www.i18next.com/) (`react-i18next`): teksty są w `frontend/src/i18n/pl.ts`
+(wzorzec kluczy) i `en.ts`. Nowy język: skopiuj `en.ts` jako np. `de.ts`, przetłumacz wartości
+(TypeScript pilnuje, żeby nie zabrakło żadnego klucza) i dopisz go do `LANGUAGES` oraz `resources`
+w `frontend/src/i18n/index.ts`. Formy liczby mnogiej to sufiksy `_one/_few/_many/_other` (wg
+`Intl.PluralRules` danego języka). Nazwy kategorii, reguł i komunikaty z serwera (np. błędy,
+rytm wydatków stałych) zostają w języku, w którym je zapisano.
 
 **Ustawienia → Konto**: zmiana nazwy (wyświetlanej w menu), nazwy użytkownika do logowania (z
 serwerem), **obrazek profilowy** z 12 wbudowanych (zwierzaki, skarbonka, góry, planeta, fale — albo
 inicjał) widoczny w górnym pasku oraz *Wyloguj*. Ikona aplikacji to złota moneta z rosnącym
-wykresem na fioletowym tle (PWA, ekran początkowy iPhone'a i aplikacja z Xcode).
+wykresem na fioletowym tle (PWA, ekran początkowy iPhone'a, aplikacja z Xcode i na Androida).
 
 ### Logowanie
 W trybie lokalnym (bez serwera) logowania nie ma — patrz *iPhone* wyżej. Z serwerem:
@@ -406,7 +478,7 @@ Daty „Dziś”, „Wczoraj” i „16 lis” (bez roku) liczą się od dnia zr
 kwota jest w dwóch walutach, brana jest ta w złotych. Salda i „dostępne środki” są pomijane.
 
 Odczyt (Tesseract z polskim modelem językowym) działa **na urządzeniu** — obraz nie jest wysyłany do internetu ani na
-serwer. W aplikacji z Xcode moduł odczytu jest w środku; wersja z ekranu początkowego pobiera go (ok. 7 MB) z adresu
+serwer. W aplikacji z Xcode i na Androida moduł odczytu jest w środku; wersja z ekranu początkowego pobiera go (ok. 7 MB) z adresu
 aplikacji przy pierwszym użyciu, potem działa offline. Kod: `frontend/src/ocr/`.
 
 ### Zwroty
@@ -605,7 +677,7 @@ frontend/
     api.ts, types.ts, context.tsx, settings.tsx (motyw, układ pulpitu), fonts.ts (kroje pisma), format.ts
     mode.ts            # wybór trybu: serwer albo lokalnie na urządzeniu; kopia zapasowa
     fuzzy.ts, ruleGroups.ts  # wyszukiwanie fuzzy; grupy podobnych reguł
-    native.ts          # aplikacja iOS (Capacitor): kopia bazy w Plikach, „Udostępnij”, pasek stanu
+    native.ts          # aplikacje iOS i Android (Capacitor): kopia bazy w pliku, „Udostępnij”, pasek stanu, splash
     local/             # tryb lokalny: importers, engine (reguły, statystyki, salda), router (API), store (zapis),
                        # currency, identity, recurring (jak w backendzie)
     components/        # Layout (pasek + dolna nawigacja), AddSheet (okno „+”), TransactionForm,
@@ -617,8 +689,11 @@ frontend/
     pages/             # Login, Dashboard, Stats, Settings
     sections/          # sekcje ustawień: Categories, Shops, Rules, Goals, Accounts, Currencies, Account (konto)
   public/              # ikony, manifest.webmanifest (aplikacja na ekranie początkowym)
-  capacitor.config.ts  # aplikacja iOS: identyfikator, nazwa, katalog dist-ios
+  capacitor.config.ts  # aplikacje iOS i Android: identyfikator, nazwa, katalog dist-ios, paski systemu
   ios/                 # projekt Xcode (App.xcodeproj, ikona, ekran startowy, Info.plist)
+  android/             # projekt Android Studio / Gradle (app/build.gradle, ikona, ekran startowy, AndroidManifest.xml)
+  scripts/             # splash.mjs (ekran startowy PWA/iOS), android-assets.mjs (ikona i splash Androida),
+                       # gradle.mjs (budowanie APK z terminala)
 samples/               # przykładowe wyciągi CSV
 Dockerfile, docker-compose.yml  # obraz z frontendem i API, dane w wolumenie /data
 deploy/github-pages-iphone.yml  # workflow publikacji wersji na telefon (skopiuj do .github/workflows/)

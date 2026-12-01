@@ -3,6 +3,7 @@ import { api } from '../api'
 import { AccountSelect } from './AccountSelect'
 import { useData, usePeriod, type AddMode } from '../context'
 import { BANK_LABEL } from '../format'
+import { t } from '../i18n'
 import type { ImportPreview, Transaction } from '../types'
 import { isImage } from '../ocr/recognize'
 import { ShotPicker } from './ShotPicker'
@@ -17,7 +18,7 @@ export interface ImportStart {
 }
 
 const FORMATS = [
-  { id: 'auto', label: 'Rozpoznaj automatycznie' },
+  { id: 'auto', get label() { return t('addSheet.autoDetect') } },
   { id: 'ipko', label: 'PKO BP (iPKO)' },
   { id: 'ing', label: 'ING Bank Śląski' },
   { id: 'credit_agricole', label: 'Credit Agricole' },
@@ -71,9 +72,9 @@ function ImportPicker({ onStart, onImages }: { onStart: (s: ImportStart) => void
         tabIndex={0}
       >
         <div className="dropzone-icon">⇪</div>
-        <strong>{busy ? 'Analizuję…' : 'Wybierz plik(i) CSV z banku'}</strong>
+        <strong>{busy ? t('addSheet.analyzing') : t('addSheet.pickCsv')}</strong>
         <div className="small muted" style={{ marginTop: 4 }}>
-          lub przeciągnij tutaj · możesz dodać kilka wyciągów naraz
+          {t('addSheet.dragHint')}
         </div>
         <div className="bank-logos">
           {['ipko', 'ing', 'credit_agricole', 'revolut'].map((b) => (
@@ -86,11 +87,11 @@ function ImportPicker({ onStart, onImages }: { onStart: (s: ImportStart) => void
       </div>
       <div className="grid-2">
         <label>
-          Z którego rachunku jest ten wyciąg?
-          <AccountSelect value={accountId} onChange={setAccountId} emptyLabel={accounts.length ? 'Rozpoznaj z pliku / bez rachunku' : 'Bez rachunku (możesz dodać nowy)'} />
+          {t('addSheet.whichAccount')}
+          <AccountSelect value={accountId} onChange={setAccountId} emptyLabel={accounts.length ? t('addSheet.detectOrNone') : t('addSheet.noneCanAdd')} />
         </label>
         <label>
-          Format pliku
+          {t('addSheet.fileFormat')}
           <select value={bank} onChange={(e) => setBank(e.target.value)}>
             {FORMATS.map((f) => (
               <option key={f.id} value={f.id}>
@@ -100,13 +101,8 @@ function ImportPicker({ onStart, onImages }: { onStart: (s: ImportStart) => void
           </select>
         </label>
       </div>
-      <p className="small muted">
-        Rachunek pozwala liczyć saldo z kolumny „saldo po transakcji” i statystyki per rachunek. Przy kilku plikach z różnych rachunków
-        rachunek każdego pliku zmienisz na następnym ekranie.
-      </p>
-      <p className="small muted">
-        Nic nie zostanie zapisane od razu — najpierw zobaczysz listę do sprawdzenia, z wykrytymi duplikatami i podpowiedziami kategorii.
-      </p>
+      <p className="small muted">{t('addSheet.accountNote')}</p>
+      <p className="small muted">{t('addSheet.nothingSaved')}</p>
       <ErrorBox error={error} />
     </div>
   )
@@ -126,16 +122,16 @@ export function AddSheet({
   const [mode, setMode] = useState<AddMode>(initialMode)
   const [images, setImages] = useState<File[]>([])
   return (
-    <Modal title="Dodaj" onClose={onClose} guard>
+    <Modal title={t('addSheet.title')} onClose={onClose} guard>
       <div className="segmented" style={{ marginBottom: 18 }}>
         <button className={`seg ${mode === 'manual' ? 'active' : ''}`} onClick={() => setMode('manual')}>
-          ✎ Ręcznie
+          {t('addSheet.manual')}
         </button>
         <button className={`seg ${mode === 'import' ? 'active' : ''}`} onClick={() => setMode('import')}>
-          ⇪ Z banku
+          {t('addSheet.fromBank')}
         </button>
         <button className={`seg ${mode === 'shot' ? 'active' : ''}`} onClick={() => setMode('shot')}>
-          ▣ Screenshot
+          {t('addSheet.screenshot')}
         </button>
       </div>
       {mode === 'manual' && <TransactionEditor initial={initial} onDone={onClose} />}

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Trans } from 'react-i18next'
 import { api } from '../api'
 import { ErrorBox, Loading } from '../components/ui'
 import { useData } from '../context'
 import { money } from '../format'
+import { currentLang, t } from '../i18n'
 import type { CurrencyRates } from '../types'
 
 interface Row {
@@ -10,7 +12,7 @@ interface Row {
   value: string
 }
 
-const fmtRate = (v: number) => String(v).replace('.', ',')
+const fmtRate = (v: number) => (currentLang() === 'pl' ? String(v).replace('.', ',') : String(v))
 const parseRate = (v: string) => {
   const n = Number(v.replace(/\s/g, '').replace(',', '.'))
   return v.trim() && Number.isFinite(n) && n > 0 ? n : null
@@ -52,8 +54,8 @@ export function CurrenciesSection() {
   const add = (raw: string) => {
     const code = raw.trim().toUpperCase()
     setError(null)
-    if (!/^[A-Z]{3}$/.test(code)) return setError('Kod waluty to 3 litery, np. EUR, USD, GBP')
-    if (code === data.base) return setError('Złoty to waluta bazowa — jego kurs zawsze wynosi 1')
+    if (!/^[A-Z]{3}$/.test(code)) return setError(t('currencies.codeInvalid'))
+    if (code === data.base) return setError(t('currencies.baseCurrency'))
     if (!present.has(code)) setRows([...rows, { code, value: '' }])
     setAdding('')
   }
@@ -65,14 +67,14 @@ export function CurrenciesSection() {
     for (const r of rows) {
       if (!r.value.trim()) continue
       const v = parseRate(r.value)
-      if (v === null) return setError(`Nieprawidłowy kurs ${r.code} — wpisz liczbę większą od zera, np. 4,27`)
+      if (v === null) return setError(t('currencies.rateInvalid', { code: r.code }))
       rates[r.code] = v
     }
     setBusy(true)
     try {
       const d = await api.setCurrencies(rates)
       setData(d)
-      setInfo(d.updated ? `Zapisano. Przeliczono ${d.updated} transakcji w walutach obcych.` : 'Zapisano kursy.')
+      setInfo(d.updated ? t('currencies.savedRecalc', { count: d.updated }) : t('currencies.saved'))
       bump()
     } catch (e) {
       setError((e as Error).message)
@@ -85,19 +87,17 @@ export function CurrenciesSection() {
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>Kursy walut</h3>
-          <div className="sub">
-            Ile złotych kosztuje 1 jednostka waluty. Salda, statystyki i budżety przeliczają się według tych kursów od razu po zapisaniu.
-          </div>
+          <h3>{t('currencies.title')}</h3>
+          <div className="sub">{t('currencies.subtitle')}</div>
         </div>
       </div>
       {data.missing.length > 0 && (
         <div className="alert alert-warn" style={{ marginBottom: 12 }}>
-          Brak kursu dla: <strong>{data.missing.join(', ')}</strong> — do czasu jego wpisania kwoty w tych walutach liczone są 1:1.
+          <Trans i18nKey="currencies.missing" values={{ list: data.missing.join(', ') }} components={{ b: <strong /> }} />
         </div>
       )}
       {rows.length === 0 ? (
-        <p className="small muted">Nie masz jeszcze rachunków ani transakcji w walutach obcych. Dodaj kurs, gdy będzie potrzebny.</p>
+        <p className="small muted">{t('currencies.noForeign')}</p>
       ) : (
         <ul className="rate-list">
           {rows.map((r, i) => {
@@ -107,20 +107,20 @@ export function CurrenciesSection() {
               <li key={r.code} className="rate-row">
                 <span className="rate-code">
                   1 {r.code}
-                  {used && <span className="tiny muted">w użyciu</span>}
+                  {used && <span className="tiny muted">{t('currencies.inUse')}</span>}
                 </span>
                 <span className="rate-eq">=</span>
                 <input
                   inputMode="decimal"
                   value={r.value}
                   onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
-                  placeholder="np. 4,2700"
-                  aria-label={`Kurs ${r.code} w złotych`}
+                  placeholder={t('currencies.ratePlaceholder')}
+                  aria-label={t('currencies.rateAria', { code: r.code })}
                   className={r.value.trim() && v === null ? 'invalid' : ''}
                 />
-                <span className="rate-unit">zł</span>
-                <span className="rate-example tiny muted">{v !== null ? `100 ${r.code} ≈ ${money(100 * v)}` : 'brak kursu → 1:1'}</span>
-                <button type="button" className="icon-btn" aria-label={`Usuń kurs ${r.code}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                <span className="rate-unit">{t('currencies.unit')}</span>
+                <span className="rate-example tiny muted">{v !== null ? `100 ${r.code} ≈ ${money(100 * v)}` : t('currencies.noRate')}</span>
+                <button type="button" className="icon-btn" aria-label={t('currencies.removeRate', { code: r.code })} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                   ×
                 </button>
               </li>
@@ -141,7 +141,7 @@ export function CurrenciesSection() {
           list="rate-codes"
           maxLength={3}
           placeholder="GBP"
-          aria-label="Kod waluty do dodania"
+          aria-label={t('currencies.codeAria')}
         />
         <datalist id="rate-codes">
           {suggestions.map((c) => (
@@ -149,18 +149,17 @@ export function CurrenciesSection() {
           ))}
         </datalist>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => add(adding)} disabled={!adding.trim()}>
-          + Waluta
+          {t('currencies.addCurrency')}
         </button>
         <span className="spacer" />
         <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={busy || !dirty}>
-          {busy ? 'Zapisuję…' : 'Zapisz kursy'}
+          {busy ? t('currencies.saving') : t('currencies.saveRates')}
         </button>
       </div>
       <ErrorBox error={error} />
       {info && <div className="alert alert-info" style={{ marginTop: 10 }}>{info}</div>}
       <p className="hint" style={{ marginTop: 12 }}>
-        Kursy wpisujesz sam, np. z tabeli NBP albo kantoru. Transakcje pamiętają kwotę w swojej walucie, więc po zmianie kursu
-        nic się nie gubi — zmienia się tylko równowartość w złotych. Rachunek w walucie (np. Revolut EUR) ustawisz w sekcji Rachunki.
+        {t('currencies.hint')}
       </p>
     </div>
   )

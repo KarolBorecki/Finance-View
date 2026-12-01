@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
+import { Trans } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api'
 import { useAdd, useData, usePeriod } from '../context'
 import { BANK_LABEL, fmtDate, money, moneyShort, monthLabel, orderAccounts } from '../format'
+import { t as tr } from '../i18n'
 import type { AccountStatsRow, GoalStatsRow } from '../types'
-import { Empty, ErrorBox, Kpi, Loading, useLoad } from './ui'
+import { ChartBox, Empty, ErrorBox, Kpi, Loading, useLoad } from './ui'
 
 type Gran = 'day' | 'week' | 'month'
 const axis = { tickLine: false, axisLine: false, fontSize: 11 } as const
@@ -13,7 +15,7 @@ const axis = { tickLine: false, axisLine: false, fontSize: 11 } as const
 function keyLabel(key: string, g: Gran, full = false): string {
   if (g === 'month') return monthLabel(key.slice(0, 7), full)
   const [, m, d] = key.split('-')
-  return g === 'week' ? `${full ? 'tydz. od ' : ''}${d}.${m}` : `${d}.${m}`
+  return g === 'week' && full ? tr('stats.weekFrom', { date: `${d}.${m}` }) : `${d}.${m}`
 }
 
 /** Kurs waluty na złote (brak kursu = 1:1, jak w backendzie). */
@@ -22,9 +24,9 @@ function rateOf(rates: Record<string, number> | undefined, cur: string | undefin
 }
 
 function sourceText(a: AccountStatsRow): string {
-  if (!a.balance_known) return 'Brak salda w wyciągach — wpisz je ręcznie'
+  if (!a.balance_known) return tr('accountStats.noBalance')
   const when = fmtDate(a.balance_date)
-  return a.balance_source === 'manual' ? `od salda wpisanego ręcznie (${when})` : `od salda z wyciągu CSV (${when}) + późniejsze operacje`
+  return a.balance_source === 'manual' ? tr('accountStats.fromManual', { date: when }) : tr('accountStats.fromCsv', { date: when })
 }
 
 function Row({ label, value, tone }: { label: string; value: string; tone?: string }) {
@@ -53,18 +55,19 @@ function AccountCard({ a, gran, onFilter, parentName }: { a: AccountStatsRow; gr
           </div>
           <div className="tiny muted">
             {parentName ? `🏦 ${parentName}` : (BANK_LABEL[a.bank] ?? a.bank)}
-            {a.archived ? ' · zarchiwizowane' : ''} · {a.transaction_count} transakcji
+            {a.archived ? tr('accountStats.archived') : ''}
+            {tr('accountStats.txCount', { count: a.transaction_count })}
           </div>
         </div>
       </div>
       <div className="acc-balance">
-        <div className="tiny muted">Szacowane saldo dziś</div>
+        <div className="tiny muted">{tr('accountStats.balanceToday')}</div>
         <div className={`acc-balance-value ${a.balance !== null && a.balance < 0 ? 'expense' : ''}`}>{a.balance_known ? m(a.balance) : '—'}</div>
-        {a.balance_known && cur !== 'PLN' && a.balance_pln !== null && <div className="small muted">≈ {money(a.balance_pln)} wg bieżącego kursu</div>}
+        {a.balance_known && cur !== 'PLN' && a.balance_pln !== null && <div className="small muted">{tr('accountStats.atCurrentRate', { amount: money(a.balance_pln) })}</div>}
         <div className="tiny muted">{sourceText(a)}</div>
         {!a.balance_known && (
           <button className="btn btn-ghost btn-sm" style={{ marginTop: 6 }} onClick={() => navigate('/ustawienia?s=konta')}>
-            Ustaw saldo
+            {tr('accountStats.setBalance')}
           </button>
         )}
       </div>
@@ -80,28 +83,28 @@ function AccountCard({ a, gran, onFilter, parentName }: { a: AccountStatsRow; gr
             <Tooltip formatter={(v) => m(Number(v))} labelFormatter={(k) => keyLabel(String(k), gran, true)} />
             <XAxis dataKey="key" hide />
             <YAxis hide domain={['auto', 'auto']} />
-            <Area type="monotone" dataKey="balance" name="Saldo" stroke={a.color} strokeWidth={2} fill={`url(#spark${a.id})`} />
+            <Area type="monotone" dataKey="balance" name={tr('accountStats.balance')} stroke={a.color} strokeWidth={2} fill={`url(#spark${a.id})`} />
           </AreaChart>
         </ResponsiveContainer>
       )}
       <div className="acc-rows">
         {a.balance_known && (
           <>
-            <Row label="Na początku okresu" value={m(a.start_balance)} />
-            <Row label="Na koniec okresu" value={m(a.end_balance)} />
-            <Row label="Zmiana" value={`${(a.change ?? 0) > 0 ? '+' : ''}${m(a.change)}`} tone={(a.change ?? 0) >= 0 ? 'income' : 'expense'} />
+            <Row label={tr('accountStats.periodStart')} value={m(a.start_balance)} />
+            <Row label={tr('accountStats.periodEnd')} value={m(a.end_balance)} />
+            <Row label={tr('accountStats.change')} value={`${(a.change ?? 0) > 0 ? '+' : ''}${m(a.change)}`} tone={(a.change ?? 0) >= 0 ? 'income' : 'expense'} />
           </>
         )}
-        <Row label="Wpływy" value={m(a.income)} tone="income" />
-        <Row label="Wydatki" value={m(a.expense)} tone="expense" />
-        {(a.transfer_in > 0 || a.transfer_out > 0) && <Row label="Przelewy własne (we / wy)" value={`${m(a.transfer_in)} / ${m(a.transfer_out)}`} />}
-        {(a.saving_deposit > 0 || a.saving_withdrawal > 0) && <Row label="Oszczędności (wpł. / wyp.)" value={`${m(a.saving_deposit)} / ${m(a.saving_withdrawal)}`} />}
-        <Row label="Średnio wydatki / mies." value={m(a.avg_monthly_expense)} />
-        <Row label="Średnio wpływy / mies." value={m(a.avg_monthly_income)} />
+        <Row label={tr('common.income')} value={m(a.income)} tone="income" />
+        <Row label={tr('common.expenses')} value={m(a.expense)} tone="expense" />
+        {(a.transfer_in > 0 || a.transfer_out > 0) && <Row label={tr('accountStats.ownTransfers')} value={`${m(a.transfer_in)} / ${m(a.transfer_out)}`} />}
+        {(a.saving_deposit > 0 || a.saving_withdrawal > 0) && <Row label={tr('accountStats.savingsInOut')} value={`${m(a.saving_deposit)} / ${m(a.saving_withdrawal)}`} />}
+        <Row label={tr('accountStats.avgExpense')} value={m(a.avg_monthly_expense)} />
+        <Row label={tr('accountStats.avgIncome')} value={m(a.avg_monthly_income)} />
       </div>
       {a.top_categories.length > 0 && (
         <div className="acc-cats">
-          <div className="tiny muted">Najwięcej wydatków</div>
+          <div className="tiny muted">{tr('accountStats.topExpenses')}</div>
           {a.top_categories.map((c) => (
             <div key={c.category_id ?? 'none'} className="acc-cat">
               <span className="truncate">
@@ -117,7 +120,7 @@ function AccountCard({ a, gran, onFilter, parentName }: { a: AccountStatsRow; gr
       )}
       <div className="row" style={{ flexWrap: 'wrap', marginTop: 'auto' }}>
         <button className="btn btn-ghost btn-sm" onClick={() => onFilter(a.id)}>
-          Statystyki tego rachunku
+          {tr('accountStats.accountStats')}
         </button>
         <button
           className="btn btn-text btn-sm"
@@ -126,7 +129,7 @@ function AccountCard({ a, gran, onFilter, parentName }: { a: AccountStatsRow; gr
             navigate('/')
           }}
         >
-          Transakcje →
+          {tr('accountStats.transactions')}
         </button>
       </div>
     </section>
@@ -144,17 +147,18 @@ function GoalCard({ g, gran }: { g: GoalStatsRow; gran: Gran }) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="strong truncate">◎ {g.name}</div>
           <div className="tiny muted">
-            cel oszczędnościowy{g.linked_account ? ` · powiązany z rachunkiem ${g.linked_account}` : ''}
-            {g.archived ? ' · zarchiwizowany' : ''}
+            {tr('accountStats.savingsGoal')}
+            {g.linked_account ? tr('accountStats.linkedTo', { name: g.linked_account }) : ''}
+            {g.archived ? tr('accountStats.goalArchived') : ''}
           </div>
         </div>
       </div>
       <div className="acc-balance">
-        <div className="tiny muted">Odłożone</div>
+        <div className="tiny muted">{tr('accountStats.saved')}</div>
         <div className="acc-balance-value">{money(g.balance)}</div>
         {progress !== null && (
           <div className="tiny muted">
-            {Math.round(progress * 100)}% z {money(g.target_amount)}
+            {tr('accountStats.ofTarget', { pct: Math.round(progress * 100), amount: money(g.target_amount) })}
           </div>
         )}
       </div>
@@ -170,22 +174,22 @@ function GoalCard({ g, gran }: { g: GoalStatsRow; gran: Gran }) {
             <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => keyLabel(String(k), gran, true)} />
             <XAxis dataKey="key" hide />
             <YAxis hide domain={['auto', 'auto']} />
-            <Area type="stepAfter" dataKey="balance" name="Odłożone" stroke={g.color} strokeWidth={2} fill={`url(#gspark${g.id})`} />
+            <Area type="stepAfter" dataKey="balance" name={tr('accountStats.saved')} stroke={g.color} strokeWidth={2} fill={`url(#gspark${g.id})`} />
           </AreaChart>
         </ResponsiveContainer>
       )}
       <div className="acc-rows">
-        <Row label="Na początku okresu" value={money(g.start_balance)} />
-        <Row label="Na koniec okresu" value={money(g.end_balance)} />
-        <Row label="Zmiana" value={`${g.change > 0 ? '+' : ''}${money(g.change)}`} tone={g.change >= 0 ? 'income' : 'expense'} />
-        <Row label="Wpłaty / wypłaty" value={`${money(g.deposits)} / ${money(g.withdrawals)}`} />
+        <Row label={tr('accountStats.periodStart')} value={money(g.start_balance)} />
+        <Row label={tr('accountStats.periodEnd')} value={money(g.end_balance)} />
+        <Row label={tr('accountStats.change')} value={`${g.change > 0 ? '+' : ''}${money(g.change)}`} tone={g.change >= 0 ? 'income' : 'expense'} />
+        <Row label={tr('accountStats.depositsWithdrawals')} value={`${money(g.deposits)} / ${money(g.withdrawals)}`} />
       </div>
       <div className="row" style={{ flexWrap: 'wrap', marginTop: 'auto' }}>
         <button className="btn btn-ghost btn-sm" onClick={() => add.open({ initial: { type: 'saving_deposit', savings_goal_id: g.id } })}>
-          ⇄ Wpłać
+          {tr('accountStats.deposit')}
         </button>
         <button className="btn btn-text btn-sm" onClick={() => add.open({ initial: { type: 'saving_withdrawal', savings_goal_id: g.id } })}>
-          Przelej z celu
+          {tr('accountStats.withdraw')}
         </button>
       </div>
     </section>
@@ -232,10 +236,9 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
   if (!visible.length) {
     return (
       <div className="card">
-        <Empty title="Nie masz jeszcze rachunków">
+        <Empty title={tr('accountStats.noAccounts')}>
           <span>
-            Dodaj rachunek w <a onClick={() => navigate('/ustawienia?s=konta')}>Ustawienia → Rachunki</a> i wybieraj je przy imporcie wyciągu — saldo policzymy z
-            kolumny „saldo po transakcji”.
+            <Trans i18nKey="accountStats.noAccountsHint" components={{ link: <a onClick={() => navigate('/ustawienia?s=konta')} /> }} />
           </span>
         </Empty>
       </div>
@@ -250,37 +253,41 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
   return (
     <>
       <section className="kpis">
-        <Kpi label="Łączne saldo (szacowane)" value={data.total.balance !== null ? money(data.total.balance) : '—'} hint={`${charted.length} z ${visible.filter((a) => !a.archived).length} kont ze znanym saldem`} />
-        <Kpi label="Zmiana w okresie" tone={change === null ? undefined : change >= 0 ? 'income' : 'expense'} value={change === null ? '—' : `${change > 0 ? '+' : ''}${money(change)}`} hint={data.total.start_balance !== null ? `z ${money(data.total.start_balance)} do ${money(data.total.end_balance)}` : undefined} />
-        <Kpi label="Wpływy na rachunki" tone="income" value={money(income)} />
-        <Kpi label="Wydatki z rachunków" tone="expense" value={money(expense)} />
+        <Kpi
+          label={tr('accountStats.totalBalance')}
+          value={data.total.balance !== null ? money(data.total.balance) : '—'}
+          hint={tr('accountStats.knownBalances', { known: charted.length, total: visible.filter((a) => !a.archived).length })}
+        />
+        <Kpi label={tr('accountStats.periodChange')} tone={change === null ? undefined : change >= 0 ? 'income' : 'expense'} value={change === null ? '—' : `${change > 0 ? '+' : ''}${money(change)}`} hint={data.total.start_balance !== null ? tr('accountStats.fromTo', { from: money(data.total.start_balance), to: money(data.total.end_balance) }) : undefined} />
+        <Kpi label={tr('accountStats.incomeToAccounts')} tone="income" value={money(income)} />
+        <Kpi label={tr('accountStats.expenseFromAccounts')} tone="expense" value={money(expense)} />
       </section>
 
       {data.has_unassigned && (
         <div className="notice small">
-          Część transakcji nie ma przypisanego rachunku, więc nie wpływa na salda. Przypisz je: na pulpicie zaznacz transakcje i wybierz „Rachunek”. Przy kolejnych
-          importach wybieraj rachunek, z którego pochodzi wyciąg.
+          {tr('accountStats.unassigned')}
         </div>
       )}
 
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Saldo w czasie</h3>
+            <h3>{tr('accountStats.balanceOverTime')}</h3>
             <div className="sub">
-              Odtworzone z sald w wyciągach CSV i transakcji między nimi{multiCurrency ? ' · rachunki w walutach obcych przeliczone na zł wg bieżącego kursu' : ''}
+              {tr('accountStats.reconstructed')}
+              {multiCurrency ? tr('accountStats.fxNote') : ''}
             </div>
           </div>
           <div className="segmented segmented-sm">
             {(['day', 'week', 'month'] as Gran[]).map((x) => (
               <button key={x} className={`seg ${g === x ? 'active' : ''}`} onClick={() => setGran(x)}>
-                {x === 'day' ? 'Dzień' : x === 'week' ? 'Tydzień' : 'Miesiąc'}
+                {tr(`stats.gran.${x}`)}
               </button>
             ))}
           </div>
         </div>
         {charted.length === 0 && goalsShown.length === 0 ? (
-          <Empty title="Brak znanych sald">Zaimportuj wyciąg CSV z kolumną salda albo wpisz saldo rachunku w Ustawienia → Rachunki.</Empty>
+          <Empty title={tr('accountStats.noBalances')}>{tr('accountStats.noBalancesHint')}</Empty>
         ) : (
           <>
             {charted.length + goalsShown.length > 1 && (
@@ -303,7 +310,7 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
                 ))}
               </div>
             )}
-            <ResponsiveContainer width="100%" height={280}>
+            <ChartBox h={280}>
               <LineChart data={chartData} margin={{ left: 0, right: 6, top: 6 }}>
                 <CartesianGrid vertical={false} stroke="var(--grid)" />
                 <XAxis dataKey="key" tickFormatter={(k) => keyLabel(String(k), g)} {...axis} minTickGap={16} />
@@ -312,7 +319,7 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
                 <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
                 <ReferenceLine y={0} stroke="var(--border-strong)" />
                 {charted.length > 1 && (
-                  <Line type="monotone" dataKey="total" name="Razem" stroke="var(--text)" strokeWidth={2} strokeDasharray="6 4" dot={false} connectNulls />
+                  <Line type="monotone" dataKey="total" name={tr('common.total')} stroke="var(--text)" strokeWidth={2} strokeDasharray="6 4" dot={false} connectNulls />
                 )}
                 {charted
                   .filter((a) => !hidden.has(a.id))
@@ -325,7 +332,7 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
                     <Line key={`g${g.id}`} type="stepAfter" dataKey={`g${g.id}`} name={`◎ ${g.name}`} stroke={g.color} strokeWidth={2} strokeDasharray="4 3" dot={false} connectNulls />
                   ))}
               </LineChart>
-            </ResponsiveContainer>
+            </ChartBox>
           </>
         )}
       </div>
@@ -338,8 +345,8 @@ export function AccountStatsView({ onFilter }: { onFilter: (id: number) => void 
       {data.goals.length > 0 && (
         <>
           <div className="acc-section-title">
-            <h3>Cele oszczędnościowe</h3>
-            <span className="small muted">działają jak rachunki oszczędnościowe — przelewaj na nie i z nich z formularza „Własny”</span>
+            <h3>{tr('accountStats.goals')}</h3>
+            <span className="small muted">{tr('accountStats.goalsHint')}</span>
           </div>
           <div className="acc-grid">
             {data.goals.map((x) => (

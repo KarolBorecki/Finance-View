@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, getToken, setToken, type Period } from './api'
 import { isLocal } from './mode'
 import { iso } from './format'
+import { t } from './i18n'
 import type { Account, Category, SavingsGoal, Shop, User } from './types'
 
 // ---------------- Auth ----------------
@@ -84,17 +85,13 @@ export function useAuth() {
 // ---------------- Okres ----------------
 export type PresetId = 'this_month' | 'last_month' | 'last_3' | 'last_6' | 'last_12' | 'this_year' | 'last_year' | 'all' | 'custom'
 
-export const PRESETS: { id: PresetId; label: string }[] = [
-  { id: 'this_month', label: 'Ten miesiąc' },
-  { id: 'last_month', label: 'Poprzedni miesiąc' },
-  { id: 'last_3', label: 'Ostatnie 3 mies.' },
-  { id: 'last_6', label: 'Ostatnie 6 mies.' },
-  { id: 'last_12', label: 'Ostatnie 12 mies.' },
-  { id: 'this_year', label: 'Ten rok' },
-  { id: 'last_year', label: 'Poprzedni rok' },
-  { id: 'all', label: 'Cała historia' },
-  { id: 'custom', label: 'Własny zakres' },
-]
+const PRESET_IDS: PresetId[] = ['this_month', 'last_month', 'last_3', 'last_6', 'last_12', 'this_year', 'last_year', 'all', 'custom']
+export const PRESETS: { id: PresetId; label: string }[] = PRESET_IDS.map((id) => ({
+  id,
+  get label() {
+    return t(`periodPreset.${id}`)
+  },
+}))
 
 export function presetRange(id: PresetId): Period {
   const now = new Date()

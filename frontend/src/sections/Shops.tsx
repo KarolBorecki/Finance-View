@@ -3,7 +3,8 @@ import { api } from '../api'
 import { EmojiPicker } from '../components/EmojiPicker'
 import { ErrorBox, Modal, ShopBadge } from '../components/ui'
 import { useData } from '../context'
-import { PALETTE, plural } from '../format'
+import { PALETTE } from '../format'
+import { t } from '../i18n'
 import type { Shop } from '../types'
 
 /** Sklepy: lista do reguł i do ręcznego dodawania transakcji. */
@@ -52,20 +53,20 @@ export function ShopsCard() {
       {editing && <ShopLookModal shop={editing} onClose={() => setEditing(null)} onSaved={() => run(async () => undefined)} />}
       <div className="card-head">
         <div>
-          <h3>🏪 Sklepy</h3>
-          <div className="sub">Przypisz sklep do reguły (Ustawienia → Reguły) albo wybierz go przy ręcznym dodawaniu wydatku.</div>
+          <h3>{t('shops.title')}</h3>
+          <div className="sub">{t('shops.hint')}</div>
         </div>
       </div>
       <form className="row" onSubmit={add} style={{ marginBottom: 10 }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nowy sklep, np. Lidl" maxLength={80} aria-label="Nazwa nowego sklepu" style={{ flex: 1 }} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('shops.newPlaceholder')} maxLength={80} aria-label={t('shops.newAria')} style={{ flex: 1 }} />
         <button className="btn btn-primary btn-sm" disabled={!name.trim()}>
-          Dodaj
+          {t('common.add')}
         </button>
       </form>
       <ErrorBox error={error} />
       {shops.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          Brak sklepów. Dodaj sklep tutaj albo wpisz jego nazwę w regule.
+          {t('shops.empty')}
         </p>
       ) : (
         <ul className="list-rows shop-admin">
@@ -76,8 +77,8 @@ export function ShopsCard() {
                 className="shop-look shop-swatch"
                 style={s.color ? ({ ['--shop' as string]: s.color } as CSSProperties) : undefined}
                 onClick={() => setEditing(s)}
-                aria-label={`Kolor i ikona sklepu ${s.name}`}
-                title="Kolor i ikona"
+                aria-label={t('shops.lookAria', { name: s.name })}
+                title={t('shops.look')}
               >
                 {s.icon || '🏪'}
               </button>
@@ -86,18 +87,17 @@ export function ShopsCard() {
                 onChange={(e) => setDrafts((d) => ({ ...d, [s.id]: e.target.value }))}
                 onBlur={() => rename(s.id)}
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.target as HTMLInputElement).blur())}
-                aria-label={`Nazwa sklepu ${s.name}`}
+                aria-label={t('shops.nameAria', { name: s.name })}
                 maxLength={80}
               />
               <span className="tiny muted nowrap">
-                {s.transaction_count} {plural(s.transaction_count, 'transakcja', 'transakcje', 'transakcji')} · {s.rule_count}{' '}
-                {plural(s.rule_count, 'reguła', 'reguły', 'reguł')}
+                {t('common.transactionsCount', { count: s.transaction_count })} · {t('shops.rules', { count: s.rule_count })}
               </span>
               <button
                 className="icon-btn"
-                aria-label={`Usuń sklep ${s.name}`}
+                aria-label={t('shops.deleteAria', { name: s.name })}
                 onClick={() => {
-                  if (!confirm(`Usunąć sklep „${s.name}”? Transakcje i reguły zostaną, tylko bez sklepu.`)) return
+                  if (!confirm(t('shops.deleteConfirm', { name: s.name }))) return
                   void run(() => api.deleteShop(s.id))
                 }}
               >
@@ -133,33 +133,33 @@ function ShopLookModal({ shop, onClose, onSaved }: { shop: Shop; onClose: () => 
     }
   }
   return (
-    <Modal title="Sklep" onClose={onClose}>
+    <Modal title={t('shops.shop')} onClose={onClose}>
       <form className="form" onSubmit={save}>
         <div className="shop-preview">
           <ShopBadge name={name || shop.name} color={color} icon={icon || null} />
         </div>
         <label>
-          Nazwa
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label="Nazwa sklepu" />
+          {t('newCategory.name')}
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-label={t('shops.shopNameAria')} />
         </label>
         <div>
           <div className="label small muted" style={{ marginBottom: 6 }}>
-            Kolor
+            {t('categories.color')}
           </div>
           <div className="swatches">
-            <button type="button" className={`swatch swatch-none ${color === null ? 'active' : ''}`} onClick={() => setColor(null)} aria-label="Bez koloru" title="Bez koloru">
+            <button type="button" className={`swatch swatch-none ${color === null ? 'active' : ''}`} onClick={() => setColor(null)} aria-label={t('shops.noColor')} title={t('shops.noColor')}>
               ∅
             </button>
             {PALETTE.map((c) => (
-              <button type="button" key={c} className={`swatch ${c === color ? 'active' : ''}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={`Kolor ${c}`} />
+              <button type="button" key={c} className={`swatch ${c === color ? 'active' : ''}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={t('newCategory.color', { color: c })} />
             ))}
             {/* dowolny kolor: próbnik systemowy albo kod #RRGGBB */}
             <label
               className={`swatch swatch-custom ${color && !PALETTE.includes(color) ? 'active' : ''}`}
               style={color && !PALETTE.includes(color) ? { background: color } : undefined}
-              title="Dowolny kolor"
+              title={t('shops.anyColor')}
             >
-              <input type="color" value={color ?? '#64748b'} onChange={(e) => setColor(e.target.value.toLowerCase())} aria-label="Dowolny kolor" />
+              <input type="color" value={color ?? '#64748b'} onChange={(e) => setColor(e.target.value.toLowerCase())} aria-label={t('shops.anyColor')} />
               {!(color && !PALETTE.includes(color)) && <span aria-hidden>＋</span>}
             </label>
           </div>
@@ -175,16 +175,17 @@ function ShopLookModal({ shop, onClose, onSaved }: { shop: Shop; onClose: () => 
               }}
               placeholder="#RRGGBB"
               maxLength={7}
-              aria-label="Kod koloru"
+              aria-label={t('shops.colorCode')}
             />
-            <span className="muted small">albo wpisz kod koloru</span>
+            <span className="muted small">{t('shops.orCode')}</span>
           </div>
         </div>
         <div>
           <div className="label small muted" style={{ marginBottom: 6 }}>
-            Ikona {icon && (
+            {t('newCategory.icon')}{' '}
+            {icon && (
               <button type="button" className="btn btn-text btn-sm" onClick={() => setIcon('')}>
-                usuń
+                {t('shops.remove')}
               </button>
             )}
           </div>
@@ -193,9 +194,9 @@ function ShopLookModal({ shop, onClose, onSaved }: { shop: Shop; onClose: () => 
         <ErrorBox error={error} />
         <div className="sheet-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Anuluj
+            {t('common.cancel')}
           </button>
-          <button className="btn btn-primary">Zapisz</button>
+          <button className="btn btn-primary">{t('common.save')}</button>
         </div>
       </form>
     </Modal>

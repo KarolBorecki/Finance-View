@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import {
   Area,
@@ -9,7 +10,6 @@ import {
   ComposedChart,
   Legend,
   ReferenceLine,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -21,21 +21,20 @@ import { ShopStatsCard } from '../components/ShopStatsCard'
 import { RecurringCard } from '../components/RecurringCard'
 import { CategoryTransactions } from '../components/CategoryTransactions'
 import { CategoryTrends } from '../components/CategoryTrends'
-import { Empty, ErrorBox, Kpi, Loading, PageHeader, PeriodPicker, Progress, useLoad } from '../components/ui'
+import { ChartBox, Empty, ErrorBox, Kpi, Loading, PageHeader, PeriodPicker, Progress, useLoad } from '../components/ui'
 import { useData, usePeriod } from '../context'
-import { fmtDate, money, moneyShort, monthLabel, pct } from '../format'
+import { fmtDate, money, moneyShort, monthLabel, pct, weekdayLabel } from '../format'
+import { t as tr } from '../i18n'
 import type { CategoryKind, CategoryStats, CategoryStatsRow } from '../types'
 
 type Gran = 'day' | 'week' | 'month'
 type View = 'flow' | 'cumulative' | 'categories' | 'trends'
 type SortKey = 'name' | 'total' | 'share' | 'count' | 'avg_per_transaction' | 'avg_per_day' | 'avg_per_week' | 'avg_per_month' | 'median_per_month'
 
-const GRAN_LABEL: Record<Gran, string> = { day: 'Dzień', week: 'Tydzień', month: 'Miesiąc' }
-
 function keyLabel(key: string, g: Gran, full = false): string {
   if (g === 'month') return monthLabel(key.slice(0, 7), full)
   const [, m, d] = key.split('-')
-  return g === 'week' ? `${full ? 'tydz. od ' : ''}${d}.${m}` : `${d}.${m}`
+  return g === 'week' && full ? tr('stats.weekFrom', { date: `${d}.${m}` }) : `${d}.${m}`
 }
 
 const axis = { tickLine: false, axisLine: false, fontSize: 11 } as const
@@ -46,6 +45,7 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
   const { version } = useData()
   const [gran, setGran] = useState<Gran>('month')
   const [view, setView] = useState<View>('flow')
+  const { t } = useTranslation()
   const days = period.date_from && period.date_to ? (new Date(period.date_to).getTime() - new Date(period.date_from).getTime()) / 86400000 + 1 : 9999
   const dayOk = days <= 400
   const g: Gran = gran === 'day' && !dayOk ? 'week' : gran
@@ -60,7 +60,7 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
     const top = byTotal.slice(0, 6)
     const rest = byTotal.slice(6)
     const series = top.map((c, i) => ({ key: `s${i}`, name: c.name, color: c.color }))
-    if (rest.length) series.push({ key: 'rest', name: 'Pozostałe', color: '#6b6b74' })
+    if (rest.length) series.push({ key: 'rest', name: tr('common.rest'), color: '#6b6b74' })
     const rows = stats.month_keys.map((m, mi) => {
       const p: Record<string, number | string> = { key: m }
       top.forEach((c, i) => (p[`s${i}`] = c.monthly[mi]?.total ?? 0))
@@ -73,11 +73,11 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
   return (
     <div className="card">
       <div className="card-head">
-        <h3>W czasie</h3>
+        <h3>{t('stats.overTime')}</h3>
         <div className="segmented segmented-sm" style={view === 'trends' || view === 'categories' ? { visibility: 'hidden' } : undefined}>
           {(['day', 'week', 'month'] as Gran[]).map((x) => (
-            <button key={x} className={`seg ${g === x ? 'active' : ''}`} disabled={x === 'day' && !dayOk} onClick={() => setGran(x)} title={x === 'day' && !dayOk ? 'Widok dzienny do 400 dni' : undefined}>
-              {GRAN_LABEL[x]}
+            <button key={x} className={`seg ${g === x ? 'active' : ''}`} disabled={x === 'day' && !dayOk} onClick={() => setGran(x)} title={x === 'day' && !dayOk ? t('stats.dayLimit') : undefined}>
+              {t(`stats.gran.${x}`)}
             </button>
           ))}
         </div>
@@ -85,10 +85,10 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
       <div className="chips" style={{ marginBottom: 12 }}>
         {(
           [
-            ['flow', kind === 'expense' ? 'Wydatki i wpływy' : 'Wpływy i wydatki'],
-            ['cumulative', 'Narastająco'],
-            ['categories', 'Według kategorii'],
-            ['trends', 'Średnie wg kategorii'],
+            ['flow', kind === 'expense' ? t('stats.view.flowExpense') : t('stats.view.flowIncome')],
+            ['cumulative', t('stats.view.cumulative')],
+            ['categories', t('stats.view.categories')],
+            ['trends', t('stats.view.trends')],
           ] as [View, string][]
         ).map(([id, label]) => (
           <button key={id} className={`chip-btn ${view === id ? 'active' : ''}`} onClick={() => setView(id)}>
@@ -100,9 +100,9 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
       {view === 'flow' && (
         <>
           <div className="chart-note small muted">
-            Średnio {money(avg)} {kind === 'expense' ? 'wydatków' : 'wpływów'} na {g === 'day' ? 'dzień' : g === 'week' ? 'tydzień' : 'miesiąc'}
+            {kind === 'expense' ? t(`stats.avgPerExpense.${g}`, { amount: money(avg) }) : t(`stats.avgPerIncome.${g}`, { amount: money(avg) })}
           </div>
-          <ResponsiveContainer width="100%" height={280}>
+          <ChartBox h={280}>
             <ComposedChart data={data} margin={{ left: 0, right: 6, top: 6 }}>
               <defs>
                 <linearGradient id="gExp" x1="0" y1="0" x2="0" y2="1">
@@ -119,17 +119,17 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
               <YAxis tickFormatter={moneyShort} {...axis} width={46} />
               <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => keyLabel(String(k), g, true)} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="expense" name="Wydatki" fill="url(#gExp)" radius={[6, 6, 0, 0]} maxBarSize={38} />
-              <Bar dataKey="income" name="Wpływy" fill="url(#gInc)" radius={[6, 6, 0, 0]} maxBarSize={38} />
+              <Bar dataKey="expense" name={t('common.expenses')} fill="url(#gExp)" radius={[6, 6, 0, 0]} maxBarSize={38} />
+              <Bar dataKey="income" name={t('common.income')} fill="url(#gInc)" radius={[6, 6, 0, 0]} maxBarSize={38} />
               <ReferenceLine y={avg} stroke="var(--text-muted)" strokeDasharray="5 4" />
             </ComposedChart>
-          </ResponsiveContainer>
+          </ChartBox>
         </>
       )}
       {view === 'cumulative' && (
         <>
-          <div className="chart-note small muted">Suma wydatków od początku okresu i saldo (wpływy − wydatki − oszczędności)</div>
-          <ResponsiveContainer width="100%" height={280}>
+          <div className="chart-note small muted">{t('stats.cumulativeNote')}</div>
+          <ChartBox h={280}>
             <AreaChart data={data} margin={{ left: 0, right: 6, top: 6 }}>
               <defs>
                 <linearGradient id="gCum" x1="0" y1="0" x2="0" y2="1">
@@ -147,20 +147,20 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
               <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => keyLabel(String(k), g, true)} />
               <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
               <ReferenceLine y={0} stroke="var(--border-strong)" />
-              <Area type="monotone" dataKey="cumulative_expense" name="Wydatki narastająco" stroke="var(--expense)" strokeWidth={2} fill="url(#gCum)" />
-              <Area type="monotone" dataKey="cumulative_balance" name="Saldo narastająco" stroke="var(--accent)" strokeWidth={2} fill="url(#gBal)" />
+              <Area type="monotone" dataKey="cumulative_expense" name={t('stats.cumulativeExpense')} stroke="var(--expense)" strokeWidth={2} fill="url(#gCum)" />
+              <Area type="monotone" dataKey="cumulative_balance" name={t('stats.cumulativeBalance')} stroke="var(--accent)" strokeWidth={2} fill="url(#gBal)" />
             </AreaChart>
-          </ResponsiveContainer>
+          </ChartBox>
         </>
       )}
       {view === 'trends' && stats && <CategoryTrends kind={kind} stats={stats} />}
       {view === 'categories' &&
         (stacked.series.length === 0 ? (
-          <Empty title="Brak danych" />
+          <Empty title={t('common.noData')} />
         ) : (
           <>
-            <div className="chart-note small muted">Miesięcznie, {kind === 'expense' ? 'wydatki' : 'wpływy'} według kategorii</div>
-            <ResponsiveContainer width="100%" height={280}>
+            <div className="chart-note small muted">{kind === 'expense' ? t('stats.monthlyByCategoryExpense') : t('stats.monthlyByCategoryIncome')}</div>
+            <ChartBox h={280}>
               <BarChart data={stacked.data} margin={{ left: 0, right: 6, top: 6 }}>
                 <CartesianGrid vertical={false} stroke="var(--grid)" />
                 <XAxis dataKey="key" tickFormatter={(m) => monthLabel(m)} {...axis} />
@@ -171,7 +171,7 @@ function TimeCharts({ kind, stats }: { kind: CategoryKind; stats: CategoryStats 
                   <Bar key={se.key} dataKey={se.key} name={se.name} stackId="a" fill={se.color} radius={i === stacked.series.length - 1 ? [6, 6, 0, 0] : undefined} maxBarSize={42} />
                 ))}
               </BarChart>
-            </ResponsiveContainer>
+            </ChartBox>
           </>
         ))}
     </div>
@@ -183,6 +183,7 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
   const { period } = usePeriod()
   const { version, shops } = useData()
   const [gran, setGran] = useState<'week' | 'month'>('month')
+  const { t } = useTranslation()
   const id = String(row.category_id ?? 'none')
   const d = useLoad(() => api.categoryDetail(id, period, kind), [id, kind, period.date_from, period.date_to, period.account_id, version])
   const c = d.data
@@ -198,22 +199,20 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
   return (
     <div className="cat-expand">
       <div className="kpis kpis-tight">
-        <Kpi label="Suma" tone={c.kind} value={money(c.total)} delta={delta} deltaGoodWhenUp={c.kind === 'income'} hint={`poprz. okres ${money(c.previous_total)}`} />
-        <Kpi label="Średnio / miesiąc" value={money(c.avg_per_month)} hint={`mediana ${money(c.median_per_month)}`} />
-        <Kpi label="Średnio / tydzień" value={money(c.avg_per_week)} hint={`${money(c.avg_per_day)} dziennie`} />
+        <Kpi label={t('common.sum')} tone={c.kind} value={money(c.total)} delta={delta} deltaGoodWhenUp={c.kind === 'income'} hint={t('stats.prevPeriod', { amount: money(c.previous_total) })} />
+        <Kpi label={t('stats.avgMonth')} value={money(c.avg_per_month)} hint={t('stats.median', { amount: money(c.median_per_month) })} />
+        <Kpi label={t('stats.avgWeek')} value={money(c.avg_per_week)} hint={t('stats.perDay', { amount: money(c.avg_per_day) })} />
         <Kpi
-          label="Transakcje"
+          label={t('common.transactions')}
           value={c.count}
-          hint={`śr. ${money(c.avg_per_transaction)} · max ${money(c.max_transaction ?? 0)}`}
+          hint={t('stats.txHint', { avg: money(c.avg_per_transaction), max: money(c.max_transaction ?? 0) })}
         />
       </div>
       {c.monthly_budget && (
         <div className="budget-line">
           <div className="row small" style={{ justifyContent: 'space-between' }}>
-            <span className="muted">Budżet miesięczny</span>
-            <span>
-              śr. {money(c.avg_per_month)} / {money(c.monthly_budget)}
-            </span>
+            <span className="muted">{t('stats.monthlyBudget')}</span>
+            <span>{t('stats.budgetAvg', { avg: money(c.avg_per_month), budget: money(c.monthly_budget) })}</span>
           </div>
           <Progress value={c.budget_usage ?? 0} color={c.color} over={(c.budget_usage ?? 0) > 1} />
         </div>
@@ -222,33 +221,33 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
       <div className="expand-grid">
         <div className="glass-sub span-2">
           <div className="card-head">
-            <h3>W czasie</h3>
+            <h3>{t('stats.overTime')}</h3>
             <div className="segmented segmented-sm">
               <button className={`seg ${gran === 'week' ? 'active' : ''}`} onClick={() => setGran('week')}>
-                Tygodnie
+                {t('stats.weeks')}
               </button>
               <button className={`seg ${gran === 'month' ? 'active' : ''}`} onClick={() => setGran('month')}>
-                Miesiące
+                {t('stats.months')}
               </button>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={220}>
+          <ChartBox h={220}>
             <ComposedChart data={series} margin={{ left: 0, right: 6, top: 6 }}>
               <CartesianGrid vertical={false} stroke="var(--grid)" />
               <XAxis dataKey="key" tickFormatter={(k) => keyLabel(k, gran)} {...axis} minTickGap={12} />
               <YAxis tickFormatter={moneyShort} {...axis} width={44} />
               <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => keyLabel(String(k), gran, true)} />
-              <Bar dataKey="total" name="Suma" fill={c.color} radius={[6, 6, 0, 0]} maxBarSize={36} />
-              <ReferenceLine y={avg} stroke="var(--text-muted)" strokeDasharray="5 4" label={{ value: 'średnia', position: 'insideTopRight', fontSize: 10 }} />
-              {gran === 'month' && c.monthly_budget && <ReferenceLine y={c.monthly_budget} stroke="var(--expense)" label={{ value: 'budżet', position: 'insideTopLeft', fontSize: 10 }} />}
+              <Bar dataKey="total" name={t('common.sum')} fill={c.color} radius={[6, 6, 0, 0]} maxBarSize={36} />
+              <ReferenceLine y={avg} stroke="var(--text-muted)" strokeDasharray="5 4" label={{ value: t('common.average'), position: 'insideTopRight', fontSize: 10 }} />
+              {gran === 'month' && c.monthly_budget && <ReferenceLine y={c.monthly_budget} stroke="var(--expense)" label={{ value: t('common.budget'), position: 'insideTopLeft', fontSize: 10 }} />}
             </ComposedChart>
-          </ResponsiveContainer>
+          </ChartBox>
         </div>
         <div className="glass-sub">
           <div className="card-head">
-            <h3>Narastająco</h3>
+            <h3>{t('stats.view.cumulative')}</h3>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
+          <ChartBox h={180}>
             <AreaChart data={cumulative} margin={{ left: 0, right: 6, top: 6 }}>
               <defs>
                 <linearGradient id={`gc${id}`} x1="0" y1="0" x2="0" y2="1">
@@ -259,18 +258,18 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
               <XAxis dataKey="key" tickFormatter={(k) => keyLabel(k, gran)} {...axis} minTickGap={16} />
               <YAxis tickFormatter={moneyShort} {...axis} width={44} />
               <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => keyLabel(String(k), gran, true)} />
-              <Area type="monotone" dataKey="total" name="Razem" stroke={c.color} strokeWidth={2} fill={`url(#gc${id})`} />
+              <Area type="monotone" dataKey="total" name={t('common.total')} stroke={c.color} strokeWidth={2} fill={`url(#gc${id})`} />
             </AreaChart>
-          </ResponsiveContainer>
+          </ChartBox>
         </div>
         <div className="glass-sub">
           <div className="card-head">
-            <h3>Dni tygodnia</h3>
+            <h3>{t('stats.weekdays')}</h3>
           </div>
           <ul className="bar-list">
-            {c.weekday.map((w) => (
+            {c.weekday.map((w, i) => (
               <li key={w.day}>
-                <span className="bl-label">{w.day}</span>
+                <span className="bl-label">{weekdayLabel(i)}</span>
                 <span className="bl-bar">
                   <span style={{ width: `${(w.total / maxWeekday) * 100}%`, background: c.color }} />
                 </span>
@@ -281,24 +280,24 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
         </div>
         <div className="glass-sub">
           <div className="card-head">
-            <h3>Wysokość transakcji</h3>
-            <span className="tiny muted">liczba transakcji wg kwoty (zł)</span>
+            <h3>{t('stats.amountSize')}</h3>
+            <span className="tiny muted">{t('stats.amountSizeNote')}</span>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
+          <ChartBox h={180}>
             <BarChart data={c.amount_histogram} margin={{ left: -18, right: 6, top: 6 }}>
               <XAxis dataKey="range" {...axis} fontSize={10} interval={0} angle={-35} textAnchor="end" height={46} />
               <YAxis allowDecimals={false} {...axis} width={40} />
-              <Tooltip formatter={(v) => `${v} transakcji`} />
-              <Bar dataKey="count" name="Transakcje" fill={c.color} fillOpacity={0.8} radius={[6, 6, 0, 0]} />
+              <Tooltip formatter={(v) => t('stats.txTooltip', { count: Number(v) })} />
+              <Bar dataKey="count" name={t('common.transactions')} fill={c.color} fillOpacity={0.8} radius={[6, 6, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
+          </ChartBox>
         </div>
         <div className="glass-sub">
           <div className="card-head">
-            <h3>Najczęściej</h3>
+            <h3>{t('stats.mostFrequent')}</h3>
           </div>
           {c.top_descriptions.length === 0 ? (
-            <Empty title="Brak danych" />
+            <Empty title={t('common.noData')} />
           ) : (
             <ul className="mini-list">
               {c.top_descriptions.slice(0, 6).map((t) => (
@@ -311,22 +310,18 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
             </ul>
           )}
         </div>
-        <div className="glass-sub">
+        <div className="glass-sub span-2">
           <div className="card-head">
-            <h3>Najczęstsze sklepy</h3>
-            {(c.with_shop ?? 0) > 0 && (
-              <span className="tiny muted">
-                {c.with_shop} z {c.count} ze sklepem
-              </span>
-            )}
+            <h3>{t('stats.topShops')}</h3>
+            {(c.with_shop ?? 0) > 0 && <span className="tiny muted">{t('stats.withShop', { withShop: c.with_shop, total: c.count })}</span>}
           </div>
           {(c.top_shops ?? []).length === 0 ? (
             <p className="small muted" style={{ margin: 0 }}>
-              Żadna transakcja w tej kategorii nie ma sklepu. Przypisz sklep do reguły (Ustawienia → Reguły) albo wybierz go przy ręcznym dodawaniu.
+              {t('stats.noShops')}
             </p>
           ) : (
             <ul className="bar-list bar-list-wide">
-              {c.top_shops.slice(0, 6).map((sh) => (
+              {c.top_shops.slice(0, 10).map((sh) => (
                 <li key={sh.shop_id}>
                   <span className="bl-label truncate" title={sh.name}>
                     {shops.find((x) => x.id === sh.shop_id)?.icon ?? '🏪'} {sh.name}
@@ -348,18 +343,19 @@ function CategoryExpand({ row, kind }: { row: CategoryStatsRow; kind: CategoryKi
   )
 }
 
-const COLS: { key: SortKey; label: string; title?: string }[] = [
-  { key: 'share', label: 'Udział' },
-  { key: 'count', label: 'Liczba' },
-  { key: 'avg_per_transaction', label: 'Śr./trans.' },
-  { key: 'avg_per_week', label: 'Śr./tydz.' },
-  { key: 'median_per_month', label: 'Mediana/mies.', title: 'Mediana sum z miesięcy kalendarzowych' },
-]
+const COLS = [
+  { key: 'share', label: 'stats.col.share' },
+  { key: 'count', label: 'stats.col.count' },
+  { key: 'avg_per_transaction', label: 'stats.col.avgTx' },
+  { key: 'avg_per_week', label: 'stats.col.avgWeek' },
+  { key: 'median_per_month', label: 'stats.col.medianMonth', title: 'stats.col.medianMonthTitle' },
+] as const satisfies readonly { key: SortKey; label: string; title?: string }[]
 
 export function StatsPage() {
   const { period, setAccountId } = usePeriod()
   const { version } = useData()
   const [params, setParams] = useSearchParams()
+  const { t } = useTranslation()
   const [kind, setKind] = useState<CategoryKind>('expense')
   // widok: kategorie (wydatki/wpływy), rachunki albo oszczędności
   const [view, setView] = useState<'cats' | 'accounts' | 'savings'>(params.get('widok') === 'konta' ? 'accounts' : params.get('widok') === 'oszczednosci' ? 'savings' : 'cats')
@@ -397,19 +393,19 @@ export function StatsPage() {
 
   return (
     <>
-      <PageHeader title="Statystyki" subtitle={s ? `${fmtDate(s.date_from)} – ${fmtDate(s.date_to)} · ${s.days} dni` : undefined}>
+      <PageHeader title={t('stats.title')} subtitle={s ? t('stats.subtitle', { from: fmtDate(s.date_from), to: fmtDate(s.date_to), days: t('common.days', { count: s.days }) }) : undefined}>
         <div className="segmented">
           <button className={`seg seg-expense ${!accountsView && kind === 'expense' ? 'active' : ''}`} onClick={() => (setKind('expense'), setAccountsView(false))}>
-            Wydatki
+            {t('common.expenses')}
           </button>
           <button className={`seg seg-income ${!accountsView && kind === 'income' ? 'active' : ''}`} onClick={() => (setKind('income'), setAccountsView(false))}>
-            Wpływy
+            {t('common.income')}
           </button>
           <button className={`seg ${view === 'accounts' ? 'active' : ''}`} onClick={() => setView('accounts')}>
-            Rachunki
+            {t('common.accounts')}
           </button>
           <button className={`seg ${view === 'savings' ? 'active' : ''}`} onClick={() => setView('savings')}>
-            Oszczędności
+            {t('common.savings')}
           </button>
         </div>
         <PeriodPicker />
@@ -432,10 +428,10 @@ export function StatsPage() {
       ) : (
         <>
           <section className="kpis">
-            <Kpi label={kind === 'expense' ? 'Wydatki' : 'Wpływy'} tone={kind} value={money(s.total)} />
-            <Kpi label="Średnio / miesiąc" value={money(s.avg_per_month)} />
-            <Kpi label="Średnio / dzień" value={money(s.total / s.days)} />
-            <Kpi label="Kategorie" value={rows.length} hint={rows[0] ? `najwięcej: ${rows[0].name}` : undefined} />
+            <Kpi label={kind === 'expense' ? t('common.expenses') : t('common.income')} tone={kind} value={money(s.total)} />
+            <Kpi label={t('stats.avgMonth')} value={money(s.avg_per_month)} />
+            <Kpi label={t('stats.avgDay')} value={money(s.total / s.days)} />
+            <Kpi label={t('common.categories')} value={rows.length} hint={rows[0] ? t('stats.mostIn', { name: rows[0].name }) : undefined} />
           </section>
 
           <TimeCharts kind={kind} stats={s} />
@@ -443,19 +439,19 @@ export function StatsPage() {
           <div className="card">
             <div className="card-head">
               <div>
-                <h3>Kategorie</h3>
-                <div className="sub">Dotknij kategorii, aby rozwinąć wykresy i szczegóły</div>
+                <h3>{t('common.categories')}</h3>
+                <div className="sub">{t('stats.tapCategory')}</div>
               </div>
             </div>
             {rows.length === 0 ? (
-              <Empty title="Brak transakcji w tym okresie" />
+              <Empty title={t('stats.noTxInPeriod')} />
             ) : (
               <ul className="stat-rows">
                 <li className="stat-head">
-                  {sortBtn('name', 'Kategoria')}
-                  {sortBtn('total', 'Suma', 'num')}
-                  {sortBtn('avg_per_month', 'Śr./mies.', 'num stat-d', 'Suma ÷ długość okresu w miesiącach (dni ÷ 30,44)')}
-                  {COLS.map((c) => sortBtn(c.key, c.label, 'stat-x num', c.title))}
+                  {sortBtn('name', t('common.category'))}
+                  {sortBtn('total', t('common.sum'), 'num')}
+                  {sortBtn('avg_per_month', t('stats.col.avgMonth'), 'num stat-d', t('stats.col.avgMonthTitle'))}
+                  {COLS.map((c) => sortBtn(c.key, t(c.label), 'stat-x num', 'title' in c ? t(c.title) : undefined))}
                   <span />
                 </li>
                 {rows.map((r) => {
@@ -477,7 +473,7 @@ export function StatsPage() {
                         </div>
                         <span className="num">
                           <span className="strong">{money(r.total)}</span>
-                          <span className="stat-avg-m">{money(r.avg_per_month)}/mies.</span>
+                          <span className="stat-avg-m">{t('stats.perMonthShort', { amount: money(r.avg_per_month) })}</span>
                         </span>
                         <span className="num accent-num stat-d">{money(r.avg_per_month)}</span>
                         <span className="num stat-x">{pct(r.share)}</span>

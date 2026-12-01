@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
+import { t } from '../i18n'
 
 /** Wbudowane obrazki profilowe (SVG, działają offline). Id zapisuje się na koncie. */
 export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[] = [
   {
     id: 'fox',
-    label: 'Lis',
+    get label() {
+      return t('avatar.fox')
+    },
     bg: '#ffe2c6',
     art: (
       <>
@@ -22,7 +25,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'cat',
-    label: 'Kot',
+    get label() {
+      return t('avatar.cat')
+    },
     bg: '#dbe6ff',
     art: (
       <>
@@ -42,7 +47,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'owl',
-    label: 'Sowa',
+    get label() {
+      return t('avatar.owl')
+    },
     bg: '#e5f4d6',
     art: (
       <>
@@ -60,7 +67,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'panda',
-    label: 'Panda',
+    get label() {
+      return t('avatar.panda')
+    },
     bg: '#dcf2e6',
     art: (
       <>
@@ -78,7 +87,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'bear',
-    label: 'Miś',
+    get label() {
+      return t('avatar.bear')
+    },
     bg: '#fbe6d0',
     art: (
       <>
@@ -97,7 +108,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'penguin',
-    label: 'Pingwin',
+    get label() {
+      return t('avatar.penguin')
+    },
     bg: '#dbf0ff',
     art: (
       <>
@@ -115,7 +128,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'frog',
-    label: 'Żaba',
+    get label() {
+      return t('avatar.frog')
+    },
     bg: '#e2f7d4',
     art: (
       <>
@@ -134,7 +149,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'rabbit',
-    label: 'Królik',
+    get label() {
+      return t('avatar.rabbit')
+    },
     bg: '#fde5f0',
     art: (
       <>
@@ -154,7 +171,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'piggy',
-    label: 'Skarbonka',
+    get label() {
+      return t('avatar.piggy')
+    },
     bg: '#fde2ec',
     art: (
       <>
@@ -174,7 +193,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'mountains',
-    label: 'Góry',
+    get label() {
+      return t('avatar.mountains')
+    },
     bg: '#ffc9a3',
     art: (
       <>
@@ -188,7 +209,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'planet',
-    label: 'Planeta',
+    get label() {
+      return t('avatar.planet')
+    },
     bg: '#221d52',
     art: (
       <>
@@ -205,7 +228,9 @@ export const AVATARS: { id: string; label: string; bg: string; art: ReactNode }[
   },
   {
     id: 'waves',
-    label: 'Fale',
+    get label() {
+      return t('avatar.waves')
+    },
     bg: '#c7ecff',
     art: (
       <>

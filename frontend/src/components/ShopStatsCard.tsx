@@ -1,36 +1,29 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { useData, usePeriod } from '../context'
-import { fmtDate, money, monthLabel, pct, plural } from '../format'
+import { fmtDate, money, monthLabel, num, pct, weekdayLabel } from '../format'
+import { locale, t as tr } from '../i18n'
 import type { ShopStats, ShopStatsRow } from '../types'
 import { Empty, ErrorBox, Loading, ShopBadge, useLoad } from './ui'
 
 type Sort = 'count' | 'total' | 'avg' | 'recent' | 'trend'
 
-const SORTS: [Sort, string][] = [
-  ['count', 'Najczęściej'],
-  ['total', 'Najwięcej'],
-  ['avg', 'Średnio'],
-  ['recent', 'Ostatnio'],
-  ['trend', 'Wzrost'],
-]
-const WEEKDAYS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']
-const WEEKDAYS_FULL = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
-const WEEKDAYS_ON = ['w poniedziałki', 'we wtorki', 'w środy', 'w czwartki', 'w piątki', 'w soboty', 'w niedziele']
-const num1 = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 1 })
+const SORTS: Sort[] = ['count', 'total', 'avg', 'recent', 'trend']
+const WEEKDAYS_ON = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+const num1 = (v: number) => num(v, 1)
 
 /** Jak często: średni odstęp między zakupami (albo data jedynego zakupu). */
 function often(r: ShopStatsRow): string {
-  if (r.count === 1) return `raz · ${fmtDate(r.last_date)}`
+  if (r.count === 1) return tr('shopStats.once', { date: fmtDate(r.last_date) })
   const gap = r.avg_gap_days
-  if (gap === null || gap < 1.5) return 'codziennie'
-  return `co ${num1(gap)} dni`
+  if (gap === null || gap < 1.5) return tr('shopStats.daily')
+  return tr('shopStats.everyDays', { days: num1(gap) })
 }
 
 function ago(days: number): string {
-  if (days === 0) return 'dziś'
-  if (days === 1) return 'wczoraj'
-  return `${days} dni temu`
+  if (days === 0) return tr('shopStats.today')
+  if (days === 1) return tr('shopStats.yesterday')
+  return tr('shopStats.daysAgo', { count: days })
 }
 
 /** Zmiana kwoty względem poprzedniego okresu (null = wcześniej nie kupowałeś). */
@@ -43,7 +36,7 @@ function TrendBadge({ r }: { r: ShopStatsRow }) {
   if (t === null) return null
   const flat = Math.abs(t) < 0.05
   return (
-    <span className={`trend-badge ${flat ? '' : t > 0 ? 'up' : 'down'}`} title={`Poprzedni okres: ${r.previous.count}× · ${money(r.previous.total)}`}>
+    <span className={`trend-badge ${flat ? '' : t > 0 ? 'up' : 'down'}`} title={tr('shopStats.prevPeriodTitle', { count: r.previous.count, amount: money(r.previous.total) })}>
       {flat ? '≈' : t > 0 ? '▲' : '▼'} {pct(Math.abs(t), 0)}
     </span>
   )
@@ -52,7 +45,7 @@ function TrendBadge({ r }: { r: ShopStatsRow }) {
 function sorted(rows: ShopStatsRow[], sort: Sort): ShopStatsRow[] {
   const val = (r: ShopStatsRow) =>
     sort === 'recent' ? -r.days_since_last : sort === 'trend' ? (trend(r) ?? (r.previous.total ? 0 : Infinity)) : r[sort]
-  return [...rows].sort((a, b) => val(b) - val(a) || b.count - a.count || a.name.localeCompare(b.name, 'pl'))
+  return [...rows].sort((a, b) => val(b) - val(a) || b.count - a.count || a.name.localeCompare(b.name, locale()))
 }
 
 /** Podsumowanie nad listą: ile sklepów, ulubiony, zmiana względem poprzedniego okresu. */
@@ -66,13 +59,13 @@ function Summary({ d }: { d: ShopStats }) {
   return (
     <div className="shop-summary">
       <div>
-        <span className="tiny muted">Sklepy</span>
+        <span className="tiny muted">{tr('shopStats.shops')}</span>
         <strong>{rows.length}</strong>
-        <span className="tiny muted">{fresh.length ? `w tym ${fresh.length} ${plural(fresh.length, 'nowy', 'nowe', 'nowych')}` : 'bez nowych'}</span>
+        <span className="tiny muted">{fresh.length ? tr('shopStats.newCount', { count: fresh.length }) : tr('shopStats.noNew')}</span>
       </div>
       {fav && (
         <div>
-          <span className="tiny muted">Najczęściej</span>
+          <span className="tiny muted">{tr('shopStats.mostOften')}</span>
           <strong className="truncate">
             {fav.icon ?? '🏪'} {fav.name}
           </strong>
@@ -83,19 +76,19 @@ function Summary({ d }: { d: ShopStats }) {
       )}
       {priciest && (
         <div>
-          <span className="tiny muted">Najdroższe zakupy</span>
+          <span className="tiny muted">{tr('shopStats.priciest')}</span>
           <strong className="truncate">
             {priciest.icon ?? '🏪'} {priciest.name}
           </strong>
-          <span className="tiny muted">śr. {money(priciest.avg)}</span>
+          <span className="tiny muted">{tr('shopStats.avg', { amount: money(priciest.avg) })}</span>
         </div>
       )}
       <div>
-        <span className="tiny muted">Względem poprzedniego okresu</span>
+        <span className="tiny muted">{tr('shopStats.vsPrev')}</span>
         <strong className={change === null ? '' : change > 0 ? 'neg' : 'pos'}>
           {change === null ? '—' : `${change > 0 ? '+' : change < 0 ? '−' : ''}${pct(Math.abs(change), 0)}`}
         </strong>
-        <span className="tiny muted">{top3 !== null ? `3 największe sklepy to ${pct(top3, 0)} wydatków` : `${money(d.previous_total)} wcześniej`}</span>
+        <span className="tiny muted">{top3 !== null ? tr('shopStats.top3', { pct: pct(top3, 0) }) : tr('shopStats.before', { amount: money(d.previous_total) })}</span>
       </div>
     </div>
   )
@@ -110,27 +103,27 @@ function Detail({ r, from }: { r: ShopStatsRow; from: string }) {
     <div className="shop-stat-detail">
       <div className="shop-facts">
         <div>
-          <span className="tiny muted">Najmniejszy</span>
+          <span className="tiny muted">{tr('shopStats.min')}</span>
           <strong>{money(r.min)}</strong>
         </div>
         <div>
-          <span className="tiny muted">Mediana</span>
+          <span className="tiny muted">{tr('shopStats.median')}</span>
           <strong>{money(r.median)}</strong>
         </div>
         <div>
-          <span className="tiny muted">Największy</span>
+          <span className="tiny muted">{tr('shopStats.max')}</span>
           <strong>{money(r.max)}</strong>
         </div>
         <div>
-          <span className="tiny muted">Ostatnio</span>
+          <span className="tiny muted">{tr('shopStats.last')}</span>
           <strong>{ago(r.days_since_last)}</strong>
         </div>
         <div>
-          <span className="tiny muted">W miesiącu</span>
+          <span className="tiny muted">{tr('shopStats.perMonth')}</span>
           <strong>{num1(r.per_month)}×</strong>
         </div>
         <div>
-          <span className="tiny muted">Poprzedni okres</span>
+          <span className="tiny muted">{tr('shopStats.prevPeriod')}</span>
           <strong>
             {r.previous.count ? `${r.previous.count}× · ${money(r.previous.total)}` : '—'}
             {t !== null && <span className={`tiny ${t > 0 ? 'neg' : 'pos'}`}> ({t > 0 ? '+' : '−'}{pct(Math.abs(t), 0)})</span>}
@@ -138,26 +131,26 @@ function Detail({ r, from }: { r: ShopStatsRow; from: string }) {
         </div>
       </div>
       <div className="tiny muted">
-        {r.first_ever >= from ? `Nowy sklep — pierwszy zakup ${fmtDate(r.first_ever)}` : `Kupujesz tu od ${fmtDate(r.first_ever)}`}
-        {r.count > 1 && ` · najczęściej ${WEEKDAYS_ON[topDay]}`}
+        {r.first_ever >= from ? tr('shopStats.newShop', { date: fmtDate(r.first_ever) }) : tr('shopStats.since', { date: fmtDate(r.first_ever) })}
+        {r.count > 1 && tr('shopStats.mostlyOn', { day: tr(`shopStats.on.${WEEKDAYS_ON[topDay]}`) })}
       </div>
 
       <div className="shop-charts">
         <div>
-          <div className="label">Dni tygodnia</div>
-          <div className="mini-bars" role="img" aria-label="Zakupy w dniach tygodnia">
+          <div className="label">{tr('shopStats.weekdays')}</div>
+          <div className="mini-bars" role="img" aria-label={tr('shopStats.weekdaysAria')}>
             {r.weekdays.map((n, i) => (
-              <span key={i} className="mini-bar" title={`${WEEKDAYS_FULL[i]}: ${n}×`}>
+              <span key={i} className="mini-bar" title={`${weekdayLabel(i, true)}: ${n}×`}>
                 <span className="mini-bar-fill" style={{ height: `${(n / wdMax) * 100}%`, background: r.color ?? 'var(--accent)', opacity: n ? 1 : 0.25 }} />
-                <span className="mini-bar-label">{WEEKDAYS[i]}</span>
+                <span className="mini-bar-label">{weekdayLabel(i)}</span>
               </span>
             ))}
           </div>
         </div>
         {r.months.length > 1 && (
           <div>
-            <div className="label">Miesiące</div>
-            <div className="mini-bars" role="img" aria-label="Wydatki w miesiącach">
+            <div className="label">{tr('shopStats.months')}</div>
+            <div className="mini-bars" role="img" aria-label={tr('shopStats.monthsAria')}>
               {r.months.map((m) => (
                 <span key={m.month} className="mini-bar" title={`${monthLabel(m.month, true)}: ${m.count}× · ${money(m.total)}`}>
                   <span className="mini-bar-fill" style={{ height: `${(m.total / mMax) * 100}%`, background: r.color ?? 'var(--accent)', opacity: m.total ? 1 : 0.25 }} />
@@ -169,7 +162,7 @@ function Detail({ r, from }: { r: ShopStatsRow; from: string }) {
         )}
       </div>
 
-      <div className="label">Kategorie</div>
+      <div className="label">{tr('common.categories')}</div>
       <ul className="bar-list bar-list-wide">
         {r.categories.map((c) => (
           <li key={String(c.category_id)}>
@@ -179,9 +172,9 @@ function Detail({ r, from }: { r: ShopStatsRow; from: string }) {
             <span className="bl-bar">
               <span style={{ width: `${(c.count / r.categories[0].count) * 100}%`, background: c.color }} />
             </span>
-            <span className="bl-val" title={`${pct(c.category_share, 0)} wszystkich wydatków na „${c.name}” w tym okresie robisz tutaj`}>
+            <span className="bl-val" title={tr('shopStats.categoryShareTitle', { pct: pct(c.category_share, 0), name: c.name })}>
               {c.count}× · {money(c.total)}
-              <span className="tiny muted"> · {pct(c.category_share, 0)} kat.</span>
+              <span className="tiny muted">{tr('shopStats.categoryShare', { pct: pct(c.category_share, 0) })}</span>
             </span>
           </li>
         ))}
@@ -209,11 +202,11 @@ export function ShopStatsCard() {
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>🏪 Sklepy</h3>
+          <h3>{tr('shopStats.title')}</h3>
           <div className="sub">
             {d && d.count
-              ? `${d.with_shop_count} z ${d.count} ${plural(d.count, 'wydatku', 'wydatków', 'wydatków')} ma sklep · ${money(d.with_shop_total)} z ${money(d.total)}`
-              : 'Gdzie, jak często i na jakie kategorie wydajesz'}
+              ? tr('shopStats.withShop', { withShop: d.with_shop_count, count: d.count, shopTotal: money(d.with_shop_total), total: money(d.total) })
+              : tr('shopStats.subtitle')}
           </div>
         </div>
       </div>
@@ -221,16 +214,16 @@ export function ShopStatsCard() {
       {!d ? (
         <Loading />
       ) : rows.length === 0 ? (
-        <Empty title="Brak wydatków ze sklepem w tym okresie">
-          Przypisz sklep do reguły (Ustawienia → Reguły) albo wybierz go przy dodawaniu wydatku — tu pojawi się zestawienie.
+        <Empty title={tr('shopStats.empty')}>
+          {tr('shopStats.emptyHint')}
         </Empty>
       ) : (
         <>
           <Summary d={d} />
-          <div className="segmented segmented-sm shop-sort" role="radiogroup" aria-label="Sortuj sklepy">
-            {SORTS.map(([k, label]) => (
+          <div className="segmented segmented-sm shop-sort" role="radiogroup" aria-label={tr('shopStats.sortAria')}>
+            {SORTS.map((k) => (
               <button key={k} role="radio" aria-checked={sort === k} className={`seg ${sort === k ? 'active' : ''}`} onClick={() => setSort(k)}>
-                {label}
+                {tr(`shopStats.sort.${k}`)}
               </button>
             ))}
           </div>
@@ -243,12 +236,12 @@ export function ShopStatsCard() {
                     <span className="shop-stat-main">
                       <span className="shop-stat-name">
                         <ShopBadge name={r.name} color={r.color} icon={r.icon} />
-                        {r.first_ever >= d.date_from && <span className="tx-tag new-tag">nowy</span>}
+                        {r.first_ever >= d.date_from && <span className="tx-tag new-tag">{tr('shopStats.newTag')}</span>}
                         <TrendBadge r={r} />
                       </span>
                       <span className="tiny muted">
                         {r.count}× · {often(r)}
-                        {r.count > 1 && ` · ostatnio ${ago(r.days_since_last)}`}
+                        {r.count > 1 && tr('shopStats.lastAgo', { ago: ago(r.days_since_last) })}
                       </span>
                       {/* jeden pasek: długość = wartość sortowania, odcinki = kategorie (wg kwot) */}
                       <span className="cat-mix-track">
@@ -262,7 +255,7 @@ export function ShopStatsCard() {
                     <span className="num">
                       <span className="strong">{money(r.total)}</span>
                       <span className="tiny muted">
-                        śr. {money(r.avg)} · {pct(r.share)}
+                        {tr('shopStats.avgShare', { amount: money(r.avg), pct: pct(r.share) })}
                       </span>
                     </span>
                     <span className={`chev ${isOpen ? 'up' : ''}`} aria-hidden>

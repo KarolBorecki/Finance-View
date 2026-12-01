@@ -1,29 +1,33 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Trans } from 'react-i18next'
 import { api, type RowText } from '../api'
 import { Amount, Empty, ErrorBox, Modal, shopLabel, useLoad } from '../components/ui'
 import { useData } from '../context'
 import { useProposals } from '../components/RuleProposals'
 import { TransferOptions } from '../components/AccountOptions'
-import { fmtDate, money, plural } from '../format'
+import { fmtDate, money, translated } from '../format'
+import { t as tr } from '../i18n'
 import { fuzzyMatch } from '../fuzzy'
 import { groupRules } from '../ruleGroups'
 import type { Rule, RuleDirection, RuleField, RuleInput, RuleTest } from '../types'
 
-const FIELDS: { id: RuleField; label: string; hint: string; example: string }[] = [
-  { id: 'title', label: 'Tytuł operacji', hint: 'tytuł przelewu / opis operacji z wyciągu', example: 'WYPŁATA ZA OKRES *' },
-  { id: 'counterparty', label: 'Kontrahent / źródło wpływu', hint: 'nadawca wpływu, odbiorca przelewu, nazwa sklepu', example: 'ACME SP. Z O.O.*' },
-  { id: 'counterparty_account', label: 'Numer rachunku kontrahenta', hint: 'same cyfry, spacje są ignorowane', example: '*1234 5678 9012' },
-  { id: 'description', label: 'Cały opis', hint: 'tytuł + kontrahent + typ operacji razem', example: 'biedronka' },
-]
+const FIELD_IDS = ['title', 'counterparty', 'counterparty_account', 'description'] as const satisfies readonly RuleField[]
+const FIELDS = FIELD_IDS.map((id) => ({
+  id,
+  get label() {
+    return tr(`ruleForm.field.${id}`)
+  },
+  get hint() {
+    return tr(`ruleForm.fieldHint.${id}`)
+  },
+  get example() {
+    return tr(`ruleForm.fieldExample.${id}`)
+  },
+}))
 
-const FIELD_SHORT: Record<RuleField, string> = {
-  title: 'Tytuł',
-  counterparty: 'Kontrahent',
-  counterparty_account: 'Nr rachunku',
-  description: 'Opis',
-}
+const FIELD_SHORT: Record<RuleField, string> = translated(FIELD_IDS, (k) => tr(`ruleForm.fieldShort.${k}`))
 
-const DIRECTION_LABEL: Record<RuleDirection, string> = { any: 'wszystkie', expense: 'obciążenia', income: 'wpływy' }
+const DIRECTION_LABEL: Record<RuleDirection, string> = translated(['any', 'expense', 'income'] as const, (k) => tr(`ruleForm.direction.${k}`))
 
 const EMPTY: RuleInput = {
   pattern: '',
@@ -134,9 +138,9 @@ export function RuleForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!target) return setError('Wybierz, co reguła ma przypisać')
-    if (!filled.length) return setError('Wpisz przynajmniej jeden wzorzec')
-    if (!filled.every((p) => usable(p.pattern))) return setError('Wzorzec nie może składać się wyłącznie z symboli wieloznacznych')
+    if (!target) return setError(tr('ruleForm.errTarget'))
+    if (!filled.length) return setError(tr('ruleForm.errPattern'))
+    if (!filled.every((p) => usable(p.pattern))) return setError(tr('ruleForm.errWildcard'))
     try {
       // sklep po nazwie: istniejący albo nowy; puste pole = reguła bez sklepu
       const payload =
@@ -162,26 +166,26 @@ export function RuleForm({
   const incCats = categories.filter((c) => c.kind === 'income')
 
   return (
-    <Modal title={title ?? (initial.id ? 'Edytuj regułę' : 'Nowa reguła')} onClose={onClose} wide>
+    <Modal title={title ?? (initial.id ? tr('ruleForm.edit') : tr('ruleForm.new'))} onClose={onClose} wide>
       <form className="form" onSubmit={submit}>
         <label>
-          Dotyczy
+          {tr('ruleForm.appliesTo')}
           <select value={rule.direction} onChange={(e) => set({ direction: e.target.value as RuleDirection })}>
-            <option value="any">wydatków i wpływów</option>
-            <option value="income">tylko wpływów</option>
-            <option value="expense">tylko wydatków (obciążeń)</option>
+            <option value="any">{tr('ruleForm.dirAny')}</option>
+            <option value="income">{tr('ruleForm.dirIncome')}</option>
+            <option value="expense">{tr('ruleForm.dirExpense')}</option>
           </select>
         </label>
         <div className="rule-patterns">
           <div className="label">
-            {pats.length > 1 ? 'Wzorce' : 'Wzorzec'}
-            {pats.length > 1 && <span className="muted small"> — wystarczy, że pasuje jeden</span>}
+            {pats.length > 1 ? tr('ruleForm.patterns') : tr('ruleForm.pattern')}
+            {pats.length > 1 && <span className="muted small">{tr('ruleForm.anyMatches')}</span>}
           </div>
           {pats.map((p, i) => {
             const f = FIELDS.find((x) => x.id === p.field)!
             return (
               <div key={i} className="rule-pattern-row">
-                <select value={p.field} onChange={(e) => setPat(i, { field: e.target.value as RuleField })} aria-label={`Sprawdzaj pole (wzorzec ${i + 1})`} title={f.hint}>
+                <select value={p.field} onChange={(e) => setPat(i, { field: e.target.value as RuleField })} aria-label={tr('ruleForm.fieldAria', { n: i + 1 })} title={f.hint}>
                   {FIELDS.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.label}
@@ -191,14 +195,14 @@ export function RuleForm({
                 <input
                   value={p.pattern}
                   onChange={(e) => setPat(i, { pattern: e.target.value })}
-                  placeholder={`np. ${f.example}`}
+                  placeholder={tr('ruleForm.examplePlaceholder', { example: f.example })}
                   required={i === 0}
                   autoFocus={i === pats.length - 1}
                   className="mono"
-                  aria-label={`Wzorzec ${i + 1}`}
+                  aria-label={tr('ruleForm.patternAria', { n: i + 1 })}
                 />
                 {pats.length > 1 && (
-                  <button type="button" className="icon-btn" aria-label={`Usuń wzorzec ${i + 1}`} onClick={() => setPats((ps) => ps.filter((_, j) => j !== i))}>
+                  <button type="button" className="icon-btn" aria-label={tr('ruleForm.removePattern', { n: i + 1 })} onClick={() => setPats((ps) => ps.filter((_, j) => j !== i))}>
                     ✕
                   </button>
                 )}
@@ -206,36 +210,23 @@ export function RuleForm({
             )
           })}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPats((ps) => [...ps, { pattern: '', field: ps[ps.length - 1]?.field ?? 'description' }])}>
-            ＋ Kolejny wzorzec
+            {tr('ruleForm.addPattern')}
           </button>
+          <span className="muted small">{tr('ruleForm.multiHint')}</span>
           <span className="muted small">
-            Kilka wzorców = ta sama kategoria, sklep i kierunek dla różnych opisów (np. „biedronka” w opisie i „JMP S.A.” w kontrahencie).
-          </span>
-          <span className="muted small">
-            {hasWildcard ? (
-              <>
-                Wzorzec musi pasować do <strong>całego</strong> pola: <code>*</code> = dowolny tekst, <code>?</code> = jeden znak.
-                Np. <code>WYPŁATA ZA OKRES *</code> pasuje do „Wypłata za okres 10/2026”. Żeby szukać w środku tekstu, użyj{' '}
-                <code>*tekst*</code>.
-              </>
-            ) : (
-              <>
-                Bez <code>*</code> wystarczy, że pole <strong>zawiera</strong> ten tekst. Z <code>*</code> wzorzec musi pasować do
-                całego pola. Wielkość liter i polskie znaki nie mają znaczenia.
-              </>
-            )}
+            <Trans i18nKey={hasWildcard ? 'ruleForm.wildcardHint' : 'ruleForm.containsHint'} components={{ b: <strong />, c: <code /> }} />
           </span>
         </div>
         {importRows && (
           <div className="rule-test rule-test-import">
             <div className="rule-test-head">
-              <strong>W tym imporcie</strong>
+              <strong>{tr('ruleForm.inImport')}</strong>
               <span className="muted small">
                 {importHits === null
-                  ? 'wpisz wzorzec'
+                  ? tr('ruleForm.enterPattern')
                   : importHits.length === 0
-                    ? 'żadna pozycja importu nie pasuje'
-                    : `po zapisaniu zmienię ${importHits.length} ${importHits.length === 1 ? 'pozycję' : importHits.length < 5 ? 'pozycje' : 'pozycji'}`}
+                    ? tr('ruleForm.noImportMatch')
+                    : tr('ruleForm.willChange', { count: importHits.length })}
               </span>
             </div>
             {importHits && importHits.length > 0 && (
@@ -252,7 +243,7 @@ export function RuleForm({
                   {importHits.length > 8 && (
                     <tr>
                       <td colSpan={2} className="muted small">
-                        …i {importHits.length - 8} więcej
+                        {tr('ruleForm.andMore', { count: importHits.length - 8 })}
                       </td>
                     </tr>
                   )}
@@ -262,20 +253,18 @@ export function RuleForm({
           </div>
         )}
         <label>
-          Wyjątek <span className="muted">(opcjonalnie)</span>
+          {tr('ruleForm.exception')} <span className="muted">{tr('txForm.optional')}</span>
           <input
             value={rule.exclude_pattern ?? ''}
             onChange={(e) => set({ exclude_pattern: e.target.value || null })}
-            placeholder="np. *APTEKA* — reguła nie zadziała dla takich transakcji"
+            placeholder={tr('ruleForm.exceptionPlaceholder')}
             className="mono"
           />
-          <span className="field-hint">Pomiń transakcje, w których to samo pole pasuje do tego wzorca.</span>
+          <span className="field-hint">{tr('ruleForm.exceptionHint')}</span>
         </label>
         {initial.id && (initial.excluded_count ?? 0) > 0 && (
           <div className="row small">
-            <span className="muted">
-              Wyjątki dla pojedynczych transakcji: {initial.excluded_count}
-            </span>
+            <span className="muted">{tr('ruleForm.singleExceptions', { count: initial.excluded_count })}</span>
             <button
               type="button"
               className="btn btn-text btn-sm"
@@ -285,17 +274,17 @@ export function RuleForm({
                 onClose()
               }}
             >
-              Wyczyść
+              {tr('common.clear')}
             </button>
           </div>
         )}
         <div className="grid-2">
           <label>
-            Przypisz
+            {tr('ruleForm.assign')}
             <select value={target} onChange={(e) => setTarget(e.target.value)} required>
-              <option value="">— wybierz —</option>
+              <option value="">{tr('txForm.pick')}</option>
               {rule.direction !== 'income' && (
-                <optgroup label="Kategoria wydatków">
+                <optgroup label={tr('ruleForm.expenseCategory')}>
                   {expCats.map((c) => (
                     <option key={c.id} value={`c:${c.id}`}>
                       {c.icon ? `${c.icon} ` : ''}
@@ -305,7 +294,7 @@ export function RuleForm({
                 </optgroup>
               )}
               {rule.direction !== 'expense' && (
-                <optgroup label="Kategoria wpływów">
+                <optgroup label={tr('ruleForm.incomeCategory')}>
                   {incCats.map((c) => (
                     <option key={c.id} value={`c:${c.id}`}>
                       {c.icon ? `${c.icon} ` : ''}
@@ -314,7 +303,7 @@ export function RuleForm({
                   ))}
                 </optgroup>
               )}
-              <optgroup label="Oszczędności">
+              <optgroup label={tr('common.savings')}>
                 {goals.map((g) => (
                   <option key={g.id} value={`g:${g.id}`}>
                     ◎ {g.name}
@@ -325,48 +314,48 @@ export function RuleForm({
             </select>
           </label>
           <label>
-            Priorytet
+            {tr('ruleForm.priority')}
             <input type="number" value={rule.priority} onChange={(e) => set({ priority: Number(e.target.value) || 0 })} />
-            <span className="muted small">Wyższy sprawdzany wcześniej; wygrywa pierwsza pasująca reguła.</span>
+            <span className="muted small">{tr('ruleForm.priorityHint')}</span>
           </label>
         </div>
 
         <label className={`rule-recurring ${recurringOk ? '' : 'disabled'}`}>
           <input type="checkbox" checked={recurringOk && !!rule.mark_recurring} disabled={!recurringOk} onChange={(e) => set({ mark_recurring: e.target.checked })} />
           <span>
-            <span className="strong">↻ Oznacz jako wydatek stały</span>
+            <span className="strong">{tr('ruleForm.markRecurring')}</span>
             <span className="field-hint">
               {recurringOk
-                ? 'Pasujące wydatki — wcześniejsze i z przyszłych importów — będą jednym wydatkiem stałym (znacznik „↻ stała”, Statystyki → Wydatki stałe).'
-                : 'Dostępne, gdy reguła przypisuje kategorię wydatków.'}
+                ? tr('ruleForm.recurringOn')
+                : tr('ruleForm.recurringOff')}
             </span>
           </span>
         </label>
 
         <label>
-          Sklep <span className="muted">(opcjonalnie)</span>
-          <select value={shopSel} onChange={(e) => setShopSel(e.target.value)} aria-label="Sklep reguły">
-            <option value="">— reguła bez sklepu —</option>
+          {tr('txForm.shop')} <span className="muted">{tr('txForm.optional')}</span>
+          <select value={shopSel} onChange={(e) => setShopSel(e.target.value)} aria-label={tr('ruleForm.shopAria')}>
+            <option value="">{tr('ruleForm.noShop')}</option>
             {shops.map((s) => (
               <option key={s.id} value={s.id}>
                 {shopLabel(s)}
               </option>
             ))}
-            <option value="new">＋ Nowy sklep…</option>
+            <option value="new">{tr('ruleForm.newShop')}</option>
           </select>
           {shopSel === 'new' && (
-            <input value={shopName} onChange={(e) => setShopName(e.target.value)} maxLength={80} placeholder="Nazwa nowego sklepu, np. Biedronka" autoFocus aria-label="Nazwa sklepu reguły" style={{ marginTop: 6 }} />
+            <input value={shopName} onChange={(e) => setShopName(e.target.value)} maxLength={80} placeholder={tr('ruleForm.newShopPlaceholder')} autoFocus aria-label={tr('ruleForm.newShopAria')} style={{ marginTop: 6 }} />
           )}
           <span className="field-hint">
-            Pasujące wydatki i wpływy dostaną ten sklep — w Statystykach kategorii zobaczysz najczęściej wybierane sklepy. Nowa nazwa doda sklep do listy.
+            {tr('ruleForm.shopHint')}
           </span>
         </label>
 
         <div className="rule-test">
           <div className="rule-test-head">
-            <strong>{importRows ? 'Już zapisane transakcje' : 'Podgląd dopasowań'}</strong>
+            <strong>{importRows ? tr('ruleForm.savedTx') : tr('ruleForm.preview')}</strong>
             <span className="muted small">
-              {test === null ? 'wpisz wzorzec' : test.count === 0 ? 'żadna z istniejących transakcji nie pasuje' : `pasuje ${test.count} istniejących transakcji`}
+              {test === null ? tr('ruleForm.enterPattern') : test.count === 0 ? tr('ruleForm.noExisting') : tr('ruleForm.matchesExisting', { count: test.count })}
             </span>
           </div>
           {test && test.samples.length > 0 && (
@@ -393,9 +382,9 @@ export function RuleForm({
         <div className="form-actions">
           <span className="spacer" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Anuluj
+            {tr('common.cancel')}
           </button>
-          <button className="btn btn-primary">{onDraft ? 'Gotowe' : 'Zapisz regułę'}</button>
+          <button className="btn btn-primary">{onDraft ? tr('ruleForm.done') : tr('ruleForm.save')}</button>
         </div>
       </form>
     </Modal>
@@ -412,8 +401,8 @@ function Suggestions() {
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>💡 Propozycje nowych reguł</h3>
-          <div className="sub">Na podstawie kategorii, które nadałeś kilka razy temu samemu źródłu.</div>
+          <h3>{tr('rules.suggestions')}</h3>
+          <div className="sub">{tr('rules.suggestionsHint')}</div>
         </div>
       </div>
       <ul className="list-rows">
@@ -426,7 +415,9 @@ function Suggestions() {
                 <strong className="small">{s.target_label}</strong>
               </div>
               <div className="list-sub">
-                {s.based_on}× przypisane{s.would_fill ? ` · uzupełni ${s.would_fill} bez kategorii` : ''} · np. {s.examples[0]}
+                {tr('rules.assigned', { count: s.based_on })}
+                {/*{s.would_fill ? tr('rules.wouldFill', { count: s.would_fill }) : ''}
+                {tr('rules.example', { example: s.examples[0] })}*/}
               </div>
             </div>
             <button
@@ -451,12 +442,12 @@ function Suggestions() {
                 setBusy(null)
               }}
             >
-              Dodaj
+              {tr('common.add')}
             </button>
             <button
               className="icon-btn"
-              title="Ignoruj"
-              aria-label="Ignoruj propozycję"
+              title={tr('rules.ignore')}
+              aria-label={tr('rules.ignoreAria')}
               onClick={async () => {
                 await api.dismissSuggestion(s.key)
                 sug.reload()
@@ -556,33 +547,40 @@ function RulesList() {
             <code className="truncate" title={[r.pattern, ...(r.extra_patterns ?? []).map((x) => x.pattern)].join(' · ')}>
               {r.pattern}
             </code>
-            {(r.extra_patterns?.length ?? 0) > 0 && <span className="badge">+{r.extra_patterns!.length} {r.extra_patterns!.length === 1 ? 'wzorzec' : 'wzorce'}</span>}
-            {r.auto ? <span className="badge badge-accent">zapamiętana{r.hits > 1 ? ` ×${r.hits}` : ''}</span> : <span className="badge">moja</span>}
+            {(r.extra_patterns?.length ?? 0) > 0 && <span className="badge">{tr('rules.extraPatterns', { count: r.extra_patterns!.length })}</span>}
+            {r.auto ? (
+              <span className="badge badge-accent">
+                {tr('rules.learned')}
+                {r.hits > 1 ? ` ×${r.hits}` : ''}
+              </span>
+            ) : (
+              <span className="badge">{tr('rules.mine')}</span>
+            )}
             {r.mark_recurring && (
-              <span className="badge badge-accent" title="Pasujące wydatki to wydatek stały">
-                ↻ stały
+              <span className="badge badge-accent" title={tr('rules.recurringTitle')}>
+                {tr('rules.recurringBadge')}
               </span>
             )}
             {similarity !== undefined && similarity < 1 && (
-              <span className="badge" title="Podobieństwo do pierwszej reguły w grupie">
+              <span className="badge" title={tr('rules.similarityTitle')}>
                 {Math.round(similarity * 100)}%
               </span>
             )}
           </div>
           <div className="list-sub">
             {FIELD_SHORT[r.field]} · {DIRECTION_LABEL[r.direction]}
-            {r.exclude_pattern ? ` · oprócz ${r.exclude_pattern}` : ''}
-            {r.excluded_count ? ` · wyjątki: ${r.excluded_count}` : ''}
+            {r.exclude_pattern ? tr('rules.except', { pattern: r.exclude_pattern }) : ''}
+            {r.excluded_count ? tr('rules.exceptions', { count: r.excluded_count }) : ''}
             {r.shop_name ? ` · ${shopLabel({ name: r.shop_name, icon: shops.find((s) => s.id === r.shop_id)?.icon })}` : ''}
           </div>
         </div>
         {target(r)}
         <button
           className="icon-btn"
-          aria-label="Usuń regułę"
+          aria-label={tr('rules.deleteAria')}
           onClick={async (e) => {
             e.stopPropagation()
-            if (!confirm(`Usunąć regułę „${r.pattern}”?`)) return
+            if (!confirm(tr('rules.deleteConfirm', { pattern: r.pattern }))) return
             await api.deleteRule(r.id)
             bump()
           }}
@@ -594,7 +592,7 @@ function RulesList() {
   }
 
   function target(r: Rule) {
-    if (r.mark_transfer) return <span className="chip chip-transfer">⇄ {r.transfer_account_name ?? 'przelew własny'}</span>
+    if (r.mark_transfer) return <span className="chip chip-transfer">⇄ {r.transfer_account_name ?? tr('rules.ownTransfer')}</span>
     if (r.savings_goal_name) return <span className="chip chip-saving">◎ {r.savings_goal_name}</span>
     return <span className="chip">{r.category_name}</span>
   }
@@ -603,24 +601,22 @@ function RulesList() {
     <div className="card">
       <div className="card-head">
         <div>
-          <h3>Reguły kategoryzacji</h3>
-          <div className="sub">
-            Uzupełniają się same: gdy przypiszesz kategorię przy imporcie lub edycji, aplikacja zapamiętuje źródło (np. „BIEDRONKA*”).
-          </div>
+          <h3>{tr('rules.title')}</h3>
+          <div className="sub">{tr('rules.subtitle')}</div>
         </div>
         <div className="row">
           <button
             className="btn btn-ghost btn-sm"
             onClick={async () => {
               const r = await api.applyRules()
-              setInfo(`Przypisano ${r.updated} transakcji bez kategorii.`)
+              setInfo(tr('rules.applied', { count: r.updated }))
               bump()
             }}
           >
-            Zastosuj do starych
+            {tr('rules.applyOld')}
           </button>
           <button className="btn btn-primary btn-sm" onClick={() => setEditing({})}>
-            + Reguła
+            {tr('rules.add')}
           </button>
         </div>
       </div>
@@ -629,9 +625,9 @@ function RulesList() {
       <div className="chips">
         {(
           [
-            ['all', `Wszystkie ${rules.data?.length ?? ''}`],
-            ['auto', `Zapamiętane ${autoCount}`],
-            ['mine', `Moje ${(rules.data?.length ?? 0) - autoCount}`],
+            ['all', tr('rules.showAll', { count: rules.data?.length ?? 0 })],
+            ['auto', tr('rules.showAuto', { count: autoCount })],
+            ['mine', tr('rules.showMine', { count: (rules.data?.length ?? 0) - autoCount })],
           ] as const
         ).map(([id, label]) => (
           <button key={id} className={`chip-btn ${show === id ? 'active' : ''}`} onClick={() => setShow(id)}>
@@ -640,7 +636,7 @@ function RulesList() {
         ))}
       </div>
         <label className="rules-group-select">
-          <span className="small muted">Grupuj podobne</span>
+          <span className="small muted">{tr('rules.groupSimilar')}</span>
           <select
             value={threshold}
             onChange={(e) => {
@@ -651,12 +647,12 @@ function RulesList() {
                 /* ignorujemy */
               }
             }}
-            aria-label="Grupuj podobne reguły"
+            aria-label={tr('rules.groupAria')}
           >
-            <option value={0}>nie grupuj</option>
+            <option value={0}>{tr('rules.noGroup')}</option>
             {[0.5, 0.6, 0.7, 0.8, 0.9].map((t) => (
               <option key={t} value={t}>
-                podobieństwo ≥ {Math.round(t * 100)}%
+                {tr('rules.similarity', { pct: Math.round(t * 100) })}
               </option>
             ))}
           </select>
@@ -665,16 +661,16 @@ function RulesList() {
       <div className="rules-filters">
         <input
           type="search"
-          placeholder="Szukaj wzorca, kategorii, sklepu…"
+          placeholder={tr('rules.searchPlaceholder')}
           value={f.q}
           onChange={(e) => setFilter({ q: e.target.value })}
-          aria-label="Szukaj reguł"
+          aria-label={tr('rules.searchAria')}
           className="rules-search"
         />
-        <select value={f.target} onChange={(e) => setFilter({ target: e.target.value })} aria-label="Filtruj: co przypisuje">
-          <option value="">Kategoria: każda</option>
+        <select value={f.target} onChange={(e) => setFilter({ target: e.target.value })} aria-label={tr('rules.filterTarget')}>
+          <option value="">{tr('rules.anyCategory')}</option>
           {usedCats.filter((c) => c.kind === 'expense').length > 0 && (
-            <optgroup label="Kategorie wydatków">
+            <optgroup label={tr('rules.expenseCategories')}>
               {usedCats
                 .filter((c) => c.kind === 'expense')
                 .map((c) => (
@@ -686,7 +682,7 @@ function RulesList() {
             </optgroup>
           )}
           {usedCats.filter((c) => c.kind === 'income').length > 0 && (
-            <optgroup label="Kategorie wpływów">
+            <optgroup label={tr('rules.incomeCategories')}>
               {usedCats
                 .filter((c) => c.kind === 'income')
                 .map((c) => (
@@ -697,8 +693,8 @@ function RulesList() {
                 ))}
             </optgroup>
           )}
-          <optgroup label="Inne">
-            <option value="g">◎ Cele oszczędnościowe</option>
+          <optgroup label={tr('rules.other')}>
+            <option value="g">{tr('rules.savingsGoals')}</option>
             {goals
               .filter((g) => (rules.data ?? []).some((r) => r.savings_goal_id === g.id))
               .map((g) => (
@@ -706,27 +702,27 @@ function RulesList() {
                   ◎ {g.name}
                 </option>
               ))}
-            <option value="t">⇄ Przelew własny</option>
+            <option value="t">{tr('rules.ownTransferOpt')}</option>
           </optgroup>
         </select>
-        <select value={f.field} onChange={(e) => setFilter({ field: e.target.value as RuleFilters['field'] })} aria-label="Filtruj: pole wzorca">
-          <option value="">Pole: każde</option>
+        <select value={f.field} onChange={(e) => setFilter({ field: e.target.value as RuleFilters['field'] })} aria-label={tr('rules.filterField')}>
+          <option value="">{tr('rules.anyField')}</option>
           {FIELDS.map((x) => (
             <option key={x.id} value={x.id}>
               {x.label}
             </option>
           ))}
         </select>
-        <select value={f.direction} onChange={(e) => setFilter({ direction: e.target.value as RuleFilters['direction'] })} aria-label="Filtruj: kierunek">
-          <option value="">Kierunek: każdy</option>
-          <option value="expense">tylko wydatki</option>
-          <option value="income">tylko wpływy</option>
-          <option value="any">wydatki i wpływy</option>
+        <select value={f.direction} onChange={(e) => setFilter({ direction: e.target.value as RuleFilters['direction'] })} aria-label={tr('rules.filterDirection')}>
+          <option value="">{tr('rules.anyDirection')}</option>
+          <option value="expense">{tr('rules.onlyExpenses')}</option>
+          <option value="income">{tr('rules.onlyIncome')}</option>
+          <option value="any">{tr('rules.both')}</option>
         </select>
-        <select value={f.shop} onChange={(e) => setFilter({ shop: e.target.value })} aria-label="Filtruj: sklep">
-          <option value="">Sklep: dowolny</option>
-          <option value="any">ze sklepem</option>
-          <option value="none">bez sklepu</option>
+        <select value={f.shop} onChange={(e) => setFilter({ shop: e.target.value })} aria-label={tr('rules.filterShop')}>
+          <option value="">{tr('rules.anyShop')}</option>
+          <option value="any">{tr('rules.withShop')}</option>
+          <option value="none">{tr('rules.withoutShop')}</option>
           {usedShops.map((s) => (
             <option key={s.id} value={s.id}>
               {shopLabel(s)}
@@ -739,7 +735,7 @@ function RulesList() {
           aria-pressed={f.exceptions}
           onClick={() => setFilter({ exceptions: !f.exceptions })}
         >
-          Z wyjątkami
+          {tr('rules.withExceptions')}
         </button>
         <button
           type="button"
@@ -747,24 +743,22 @@ function RulesList() {
           aria-pressed={f.recurring}
           onClick={() => setFilter({ recurring: !f.recurring })}
         >
-          ↻ Wydatki stałe
+          {tr('rules.recurring')}
         </button>
       </div>
       {filtered && (
         <div className="row small muted" style={{ marginBottom: 8, justifyContent: 'space-between' }}>
-          <span>
-            Pasuje {list.length} z {rules.data?.length ?? 0}
-          </span>
+          <span>{tr('rules.matching', { count: list.length, total: rules.data?.length ?? 0 })}</span>
           <button type="button" className="btn btn-text btn-sm" onClick={() => setF(NO_FILTERS)}>
-            Wyczyść filtry
+            {tr('rules.clearFilters')}
           </button>
         </div>
       )}
       {list.length === 0 ? (
         filtered || show !== 'all' ? (
-          <Empty title="Żadna reguła nie pasuje do filtrów" />
+          <Empty title={tr('rules.noMatch')} />
         ) : (
-          <Empty title="Brak reguł">Przypisz kategorie przy imporcie — reguły pojawią się tu automatycznie.</Empty>
+          <Empty title={tr('rules.none')}>{tr('rules.noneHint')}</Empty>
         )
       ) : threshold <= 0 ? (
         <ul className="list-rows">{list.map((r) => row(r))}</ul>
@@ -777,12 +771,12 @@ function RulesList() {
                 <summary>
                   <code className="truncate">{g.items[0].rule.pattern}</code>
                   <span className="badge badge-accent">
-                    {g.items.length} {plural(g.items.length, 'reguła', 'reguły', 'reguł')}
+                    {tr('rules.rulesCount', { count: g.items.length })}
                   </span>
-                  <span className="small muted">min. {Math.round(g.minSimilarity * 100)}% podobieństwa</span>
+                  <span className="small muted">{tr('rules.minSimilarity', { pct: Math.round(g.minSimilarity * 100) })}</span>
                   {mixed && (
-                    <span className="badge badge-warn" title="Podobne wzorce przypisują różne kategorie — sprawdź, czy to zamierzone">
-                      różne kategorie
+                    <span className="badge badge-warn" title={tr('rules.mixedTitle')}>
+                      {tr('rules.mixed')}
                     </span>
                   )}
                 </summary>
@@ -792,14 +786,14 @@ function RulesList() {
           })}
           {groups.some((g) => g.items.length === 1) && (
             <>
-              <div className="small muted rule-group-rest">Bez podobnych reguł</div>
+              <div className="small muted rule-group-rest">{tr('rules.noSimilar')}</div>
               <ul className="list-rows">{groups.filter((g) => g.items.length === 1).map((g) => row(g.items[0].rule))}</ul>
             </>
           )}
         </div>
       )}
       <p className="tiny muted" style={{ marginTop: 12 }}>
-        Wzorce: <code>BIEDRONKA*</code> — zaczyna się od „Biedronka”, <code>*ZUS*</code> — zawiera „ZUS”, <code>?</code> — jeden dowolny znak. Wielkość liter i polskie znaki nie mają znaczenia. Twoje reguły mają pierwszeństwo przed zapamiętanymi; edycja zapamiętanej reguły zamienia ją w Twoją.
+        <Trans i18nKey="rules.footer" components={{ c: <code /> }} />
       </p>
       {editing && <RuleForm initial={editing} onClose={() => setEditing(null)} />}
     </div>

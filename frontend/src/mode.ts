@@ -1,5 +1,6 @@
 /** Tryb danych: „server” (backend FastAPI, logowanie) albo „local” (wszystko na tym urządzeniu, bez logowania). */
 import type { LocalBackend } from './local/router'
+import { t } from './i18n'
 import type { DB, StorageInfo } from './local/store'
 import { isNative, nativeShareFile } from './native'
 
@@ -92,7 +93,7 @@ export async function localRequest(method: string, path: string, body: unknown, 
 
 // ---------------- kopia zapasowa (tryb lokalny) ----------------
 export function localSnapshot(): DB {
-  if (!backend) throw new Error('Tryb lokalny nie jest aktywny')
+  if (!backend) throw new Error(t('errors.localInactive'))
   return backend.db
 }
 
@@ -106,9 +107,9 @@ export async function restoreLocal(text: string): Promise<{ transactions: number
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('To nie jest prawidłowy plik kopii (JSON).')
+    throw new Error(t('errors.invalidBackup'))
   }
-  if (!storeMod.isDb(data)) throw new Error('Plik nie wygląda na kopię danych tej aplikacji.')
+  if (!storeMod.isDb(data)) throw new Error(t('errors.notOurBackup'))
   const db = storeMod.upgrade(data)
   await storeMod.saveDb(db)
   if (backend) backend.db = db
@@ -123,7 +124,7 @@ export async function resetLocal(): Promise<void> {
 }
 
 export async function downloadJson(data: unknown, filename: string): Promise<void> {
-  // aplikacja z Xcode: WKWebView nie pobiera plików — systemowe okno „Udostępnij” (Zachowaj w Plikach…)
+  // aplikacja natywna (iOS/Android): WebView nie pobiera plików — systemowe okno „Udostępnij” (Zachowaj w Plikach…)
   if (isNative()) return nativeShareFile(JSON.stringify(data), filename)
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)

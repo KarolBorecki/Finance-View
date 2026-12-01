@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { t as tr } from '../i18n'
 import { api } from '../api'
 import { usePeriod } from '../context'
-import { CURRENCY_CODES, plural } from '../format'
+import { CURRENCY_CODES, translated } from '../format'
 import { isoDate, type Doubt, type ShotTx } from '../ocr/parse'
 import { isImage, readShot, releaseOcr, shotCsv } from '../ocr/recognize'
 import { AccountSelect } from './AccountSelect'
@@ -34,7 +35,7 @@ const amountOk = (s: string) => {
   const n = parseAmount(s)
   return Number.isFinite(n) && n > 0
 }
-const DOUBT_TEXT: Record<Doubt, string> = { date: 'datę', amount: 'kwotę', title: 'tytuł', sign: 'czy to wydatek, czy wpływ' }
+const DOUBT_TEXT: Record<Doubt, string> = translated(['date', 'amount', 'title', 'sign'] as const, (k) => tr(`shot.doubt.${k}`))
 
 /** Import ze screenshotów: odczyt na urządzeniu → szybkie sprawdzenie → zwykłe okno importu (reguły, sklepy, duplikaty). */
 export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s: ImportStart) => void }) {
@@ -72,7 +73,7 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
         patchShot(shot.id, { status: 'done', rows: txs.map(toRow) })
       } catch (e) {
         if (!alive.current) break
-        patchShot(shot.id, { status: 'error', error: (e as Error).message || 'Nie udało się odczytać obrazu.' })
+        patchShot(shot.id, { status: 'error', error: (e as Error).message || tr('shot.readError') })
       }
     }
     running.current = false
@@ -86,9 +87,9 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
     const take = images.slice(0, Math.max(0, free))
     setError(
       images.length < files.length
-        ? 'Tutaj dodasz tylko obrazy (PNG, JPG, WebP). Pliki CSV wczytaj w karcie „Z banku”.'
+        ? tr('shot.onlyImages')
         : take.length < images.length
-          ? `Naraz można dodać najwyżej ${MAX_SHOTS} screenshotów.`
+          ? tr('shot.tooMany', { count: MAX_SHOTS })
           : null,
     )
     const fresh = take.map((file): Shot => {
@@ -135,12 +136,12 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
   const doubtful = rows.filter((r) => r.doubts.length).length
 
   async function next() {
-    if (bad.length) return setError('Uzupełnij datę, kwotę i tytuł w zaznaczonych pozycjach albo je usuń.')
+    if (bad.length) return setError(tr('shot.fillMissing'))
     // błędnie odczytana kwota najbardziej psuje statystyki — pytamy raz, zanim pójdzie dalej
     const amounts = rows.filter((r) => r.doubts.includes('amount'))
     if (amounts.some((r) => !confirmed.current.has(r.id))) {
       amounts.forEach((r) => confirmed.current.add(r.id))
-      return setError(`Sprawdź zaznaczone kwoty (${amounts.map((r) => r.title || r.amount).join(', ')}). Jeśli są poprawne, kliknij „Dalej” jeszcze raz.`)
+      return setError(tr('shot.checkAmounts', { list: amounts.map((r) => r.title || r.amount).join(', ') }))
     }
     setBusy(true)
     setError(null)
@@ -202,37 +203,34 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
         tabIndex={0}
       >
         {!shots.length && <div className="dropzone-icon">▣</div>}
-        <strong>{shots.length ? '＋ Dodaj kolejne screenshoty' : 'Wybierz screenshot(y)'}</strong>
+        <strong>{shots.length ? tr('shot.addMore') : tr('shot.pick')}</strong>
         {!shots.length && (
           <div className="small muted" style={{ marginTop: 4 }}>
-            historia operacji, szczegóły płatności, powiadomienie albo paragon · możesz dodać kilka naraz
+            {tr('shot.pickHint')}
           </div>
         )}
         <input ref={ref} type="file" accept="image/*" multiple hidden onClick={(e) => e.stopPropagation()} onChange={(e) => add(Array.from(e.target.files ?? []))} />
       </div>
 
       {!shots.length && (
-        <p className="small muted">
-          Aplikacja odczyta datę, kwotę i tytuł każdej operacji, a potem — jak przy wyciągu z banku — zastosuje Twoje reguły kategorii,
-          sklepów i wydatków cyklicznych. Odczyt działa na tym urządzeniu, obraz nie jest nigdzie wysyłany.
-        </p>
+        <p className="small muted">{tr('shot.intro')}</p>
       )}
 
       {shots.map((s) => (
         <section key={s.id} className="shot">
-          <a href={s.url} target="_blank" rel="noreferrer" className="shot-thumb" title="Pokaż cały screenshot" data-nodirty>
+          <a href={s.url} target="_blank" rel="noreferrer" className="shot-thumb" title={tr('shot.showFull')} data-nodirty>
             <img src={s.url} alt={s.file.name} />
           </a>
           <div className="shot-body">
             <div className="shot-head" data-nodirty>
               <span className="truncate small muted">{s.file.name}</span>
-              <button type="button" className="icon-btn" aria-label="Usuń screenshot" onClick={() => remove(s)}>
+              <button type="button" className="icon-btn" aria-label={tr('shot.remove')} onClick={() => remove(s)}>
                 ✕
               </button>
             </div>
             {(s.status === 'wait' || s.status === 'busy') && (
               <div className="shot-progress" role="status">
-                <div className="small">{s.status === 'wait' ? 'W kolejce…' : s.progress ? 'Odczytuję…' : 'Przygotowuję odczyt…'}</div>
+                <div className="small">{s.status === 'wait' ? tr('shot.queued') : s.progress ? tr('shot.reading') : tr('shot.preparing')}</div>
                 <div className="shot-bar">
                   <i style={{ width: `${Math.max(4, Math.round(s.progress * 100))}%` }} />
                 </div>
@@ -240,7 +238,7 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
             )}
             {s.status === 'error' && <div className="alert alert-error">{s.error}</div>}
             {s.status === 'done' && !s.rows.length && (
-              <div className="alert alert-warn">Nie znalazłem tu żadnej kwoty. Spróbuj wyraźniejszego screenshota albo dodaj pozycję ręcznie.</div>
+              <div className="alert alert-warn">{tr('shot.noAmount')}</div>
             )}
             {s.rows.map((r) => {
               const has = (d: Doubt) => r.doubts.includes(d)
@@ -249,12 +247,12 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
                   <input
                     className={`shot-title ${has('title') || !r.title.trim() ? 'shot-doubt' : ''}`}
                     value={r.title}
-                    placeholder="Tytuł"
-                    aria-label="Tytuł"
+                    placeholder={tr('shot.title')}
+                    aria-label={tr('shot.title')}
                     maxLength={200}
                     onChange={(e) => patchRow(s.id, r.id, { title: e.target.value }, 'title')}
                   />
-                  <button type="button" className="icon-btn" aria-label={`Usuń pozycję ${r.title}`} onClick={() => patchShot(s.id, (x) => ({ rows: x.rows.filter((y) => y.id !== r.id) }))}>
+                  <button type="button" className="icon-btn" aria-label={tr('shot.removeRow', { title: r.title })} onClick={() => patchShot(s.id, (x) => ({ rows: x.rows.filter((y) => y.id !== r.id) }))}>
                     ✕
                   </button>
                   {r.details && <div className="shot-details small muted truncate">{r.details}</div>}
@@ -264,14 +262,14 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
                       className={has('date') || !r.date ? 'shot-doubt' : ''}
                       value={r.date}
                       max={today > r.date ? today : undefined}
-                      aria-label="Data"
+                      aria-label={tr('txForm.date')}
                       onChange={(e) => patchRow(s.id, r.id, { date: e.target.value }, 'date')}
                     />
                     <button
                       type="button"
                       className={`shot-sign ${r.out ? 'out' : 'in'} ${has('sign') ? 'shot-doubt' : ''}`}
-                      aria-label={r.out ? 'Wydatek — zmień na wpływ' : 'Wpływ — zmień na wydatek'}
-                      title={r.out ? 'Wydatek — kliknij, żeby zmienić na wpływ' : 'Wpływ — kliknij, żeby zmienić na wydatek'}
+                      aria-label={r.out ? tr('shot.expenseToIncomeAria') : tr('shot.incomeToExpenseAria')}
+                      title={r.out ? tr('shot.expenseToIncome') : tr('shot.incomeToExpense')}
                       onClick={() => patchRow(s.id, r.id, { out: !r.out }, 'sign')}
                     >
                       {r.out ? '−' : '+'}
@@ -280,16 +278,16 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
                       className={`shot-amount ${has('amount') || !amountOk(r.amount) ? 'shot-doubt' : ''}`}
                       inputMode="decimal"
                       value={r.amount}
-                      aria-label="Kwota"
+                      aria-label={tr('txForm.amount')}
                       onChange={(e) => patchRow(s.id, r.id, { amount: e.target.value }, 'amount')}
                     />
-                    <select value={r.currency} aria-label="Waluta" onChange={(e) => patchRow(s.id, r.id, { currency: e.target.value })}>
+                    <select value={r.currency} aria-label={tr('txForm.currency')} onChange={(e) => patchRow(s.id, r.id, { currency: e.target.value })}>
                       {[...new Set([r.currency, ...CURRENCY_CODES])].map((c) => (
                         <option key={c}>{c}</option>
                       ))}
                     </select>
                   </div>
-                  {r.doubts.length > 0 && <div className="small warn-text shot-details">Sprawdź: {r.doubts.map((d) => DOUBT_TEXT[d]).join(', ')}.</div>}
+                  {r.doubts.length > 0 && <div className="small warn-text shot-details">{tr('shot.check', { list: r.doubts.map((d) => DOUBT_TEXT[d]).join(', ') })}</div>}
                 </div>
               )
             })}
@@ -303,7 +301,7 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
                   }))
                 }
               >
-                ＋ Dodaj pozycję
+                {tr('shot.addRow')}
               </button>
             )}
           </div>
@@ -313,12 +311,12 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
       {shots.length > 0 && (
         <>
           <label data-nodirty>
-            Z którego rachunku są te operacje?
-            <AccountSelect value={accountId} onChange={setAccountId} emptyLabel="Bez rachunku" />
+            {tr('shot.whichAccount')}
+            <AccountSelect value={accountId} onChange={setAccountId} emptyLabel={tr('common.noAccount')} />
           </label>
           {!reading && doubtful > 0 && (
             <div className="alert alert-warn">
-              {doubtful} {plural(doubtful, 'pozycja wymaga', 'pozycje wymagają', 'pozycji wymaga')} sprawdzenia — zaznaczyłem niepewne pola.
+              {tr('shot.doubtful', { count: doubtful })}
             </div>
           )}
         </>
@@ -327,10 +325,10 @@ export function ShotPicker({ initial, onStart }: { initial?: File[]; onStart: (s
       {shots.length > 0 && (
         <button type="submit" className="btn btn-primary btn-block" disabled={reading || busy || !rows.length}>
           {reading
-            ? 'Odczytuję screenshoty…'
+            ? tr('shot.readingAll')
             : busy
-              ? 'Stosuję reguły…'
-              : `Dalej: kategorie i reguły (${rows.length} ${plural(rows.length, 'pozycja', 'pozycje', 'pozycji')})`}
+              ? tr('shot.applyingRules')
+              : tr('shot.next', { count: rows.length })}
         </button>
       )}
     </form>

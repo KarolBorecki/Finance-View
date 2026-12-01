@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { TransactionList } from '../components/TransactionList'
@@ -11,6 +12,7 @@ export function DashboardPage() {
   const { period } = usePeriod()
   const { version, goals, categories, accounts } = useData()
   const add = useAdd()
+  const { t } = useTranslation()
   const key = [period.date_from, period.date_to, period.account_id, version]
   const ov = useLoad(() => api.overview(period), key)
   const exp = useLoad(() => api.categoryStats(period, 'expense'), key)
@@ -31,7 +33,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Pulpit" subtitle={o ? `${fmtDate(o.date_from)} – ${fmtDate(o.date_to)}` : undefined}>
+      <PageHeader title={t('dashboard.title')} subtitle={o ? `${fmtDate(o.date_from)} – ${fmtDate(o.date_to)}` : undefined}>
         <PeriodPicker />
       </PageHeader>
 
@@ -49,13 +51,13 @@ export function DashboardPage() {
               {accounts.length > 0 && (
                 <section className="card">
                   <div className="card-head">
-                    <h3>Rachunki</h3>
+                    <h3>{t('common.accounts')}</h3>
                     <div className="row" style={{ gap: 12 }}>
                       <button className="link-sm btn-link" onClick={() => add.open({ initial: { type: 'transfer_out' } })}>
-                        ⇄ Przelew
+                        ⇄ {t('common.transfer')}
                       </button>
                       <Link to="/statystyki?widok=konta" className="link-sm">
-                        Statystyki
+                        {t('common.statistics')}
                       </Link>
                     </div>
                   </div>
@@ -64,25 +66,25 @@ export function DashboardPage() {
               )}
               <section className="card">
                 <div className="card-head">
-                  <h3>Struktura wydatków</h3>
+                  <h3>{t('dashboard.expenseStructure')}</h3>
                   <Link to="/statystyki" className="link-sm">
-                    Statystyki
+                    {t('common.statistics')}
                   </Link>
                 </div>
-                <Structure stats={exp.data} emptyText="Brak wydatków w tym okresie" />
+                <Structure stats={exp.data} emptyText={t('dashboard.noExpenses')} />
               </section>
               <section className="card">
                 <div className="card-head">
-                  <h3>Wydatki w tym miesiącu</h3>
+                  <h3>{t('dashboard.thisMonthExpenses')}</h3>
                 </div>
                 <MonthProgress daily={daily.data} />
               </section>
               {hasBudgets && (
                 <section className="card">
                   <div className="card-head">
-                    <h3>Budżety</h3>
+                    <h3>{t('dashboard.budgets')}</h3>
                     <Link to="/ustawienia?s=kategorie" className="link-sm">
-                      Ustaw
+                      {t('common.set')}
                     </Link>
                   </div>
                   <Budgets stats={budgets.data} />
@@ -90,13 +92,13 @@ export function DashboardPage() {
               )}
               <section className="card">
                 <div className="card-head">
-                  <h3>Oszczędności</h3>
+                  <h3>{t('common.savings')}</h3>
                   <div className="row" style={{ gap: 12 }}>
                     <button className="link-sm btn-link" onClick={() => add.open({ initial: { type: 'saving_deposit', savings_goal_id: goals.find((g) => !g.archived)?.id } })}>
-                      ⇄ Przelew
+                      ⇄ {t('common.transfer')}
                     </button>
                     <Link to="/ustawienia?s=oszczednosci" className="link-sm">
-                      Zarządzaj
+                      {t('common.manage')}
                     </Link>
                   </div>
                 </div>

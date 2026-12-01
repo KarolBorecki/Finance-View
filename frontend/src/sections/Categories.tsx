@@ -5,6 +5,7 @@ import { Empty, ErrorBox, Modal } from '../components/ui'
 import { useData } from '../context'
 import { fuzzyScore } from '../fuzzy'
 import { money, PALETTE } from '../format'
+import { currentLang, t } from '../i18n'
 import type { Category, CategoryKind } from '../types'
 
 
@@ -14,13 +15,13 @@ export function CategoryForm({ initial, onClose }: { initial: Partial<Category>;
   const [kind, setKind] = useState<CategoryKind>(initial.kind ?? 'expense')
   const [color, setColor] = useState(initial.color ?? PALETTE[0])
   const [icon, setIcon] = useState(initial.icon ?? '')
-  const [budget, setBudget] = useState(initial.monthly_budget ? String(initial.monthly_budget).replace('.', ',') : '')
+  const [budget, setBudget] = useState(initial.monthly_budget ? (currentLang() === 'pl' ? String(initial.monthly_budget).replace('.', ',') : String(initial.monthly_budget)) : '')
   const [error, setError] = useState<string | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const b = budget.trim() ? Number(budget.replace(/\s/g, '').replace(',', '.')) : null
-    if (b !== null && (!Number.isFinite(b) || b < 0)) return setError('Nieprawidłowy budżet')
+    if (b !== null && (!Number.isFinite(b) || b < 0)) return setError(t('categories.invalidBudget'))
     const data = { name, kind, color, icon: icon.trim() || null, monthly_budget: b }
     try {
       if (initial.id) await api.updateCategory(initial.id, data)
@@ -33,27 +34,27 @@ export function CategoryForm({ initial, onClose }: { initial: Partial<Category>;
   }
 
   return (
-    <Modal title={initial.id ? 'Edytuj kategorię' : 'Nowa kategoria'} onClose={onClose}>
+    <Modal title={initial.id ? t('categories.edit') : t('categories.new')} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="segmented">
           {(['expense', 'income'] as const).map((k) => (
             <button type="button" key={k} className={`seg seg-${k} ${kind === k ? 'active' : ''}`} onClick={() => setKind(k)}>
-              {k === 'expense' ? 'Wydatki' : 'Wpływy'}
+              {k === 'expense' ? t('common.expenses') : t('common.income')}
             </button>
           ))}
         </div>
         <label>
-          Nazwa
-          <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder="np. Kot" />
+          {t('newCategory.name')}
+          <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus placeholder={t('categories.namePlaceholder')} />
         </label>
         <div>
           <div className="small muted" style={{ marginBottom: 8 }}>
-            Ikona
+            {t('newCategory.icon')}
           </div>
           <EmojiPicker value={icon} onChange={setIcon} />
         </div>
         <div>
-          <div className="label">Kolor</div>
+          <div className="label">{t('categories.color')}</div>
           <div className="swatches">
             {PALETTE.map((c) => (
               <button
@@ -65,22 +66,22 @@ export function CategoryForm({ initial, onClose }: { initial: Partial<Category>;
                 aria-label={c}
               />
             ))}
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Własny kolor" />
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label={t('categories.customColor')} />
           </div>
         </div>
         {kind === 'expense' && (
           <label>
-            Miesięczny budżet <span className="muted">(opcjonalnie, PLN)</span>
-            <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="np. 1200" />
+            {t('categories.budget')} <span className="muted">{t('categories.budgetHint')}</span>
+            <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t('categories.budgetPlaceholder')} />
           </label>
         )}
         <ErrorBox error={error} />
         <div className="form-actions">
           <span className="spacer" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Anuluj
+            {t('common.cancel')}
           </button>
-          <button className="btn btn-primary">Zapisz</button>
+          <button className="btn btn-primary">{t('common.save')}</button>
         </div>
       </form>
     </Modal>
@@ -119,43 +120,38 @@ export function CategoriesSection() {
   return (
     <div className="card">
       <div className="card-head">
-        <h3>Kategorie</h3>
+        <h3>{t('common.categories')}</h3>
         <button className="btn btn-primary btn-sm" onClick={() => setEditing({ kind })}>
-          + Kategoria
+          {t('categories.add')}
         </button>
       </div>
       <div className="segmented" style={{ marginBottom: 8, maxWidth: 320 }}>
         <button className={`seg seg-expense ${kind === 'expense' ? 'active' : ''}`} onClick={() => setKind('expense')}>
-          Wydatki
+          {t('common.expenses')}
         </button>
         <button className={`seg seg-income ${kind === 'income' ? 'active' : ''}`} onClick={() => (setKind('income'), show === 'budget' && setShow('all'), sort === 'budget' && setSort('name'))}>
-          Wpływy
+          {t('common.income')}
         </button>
       </div>
       <div className="cat-filters">
-        <input placeholder="Szukaj kategorii…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj kategorii" />
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sortuj kategorie">
-          <option value="name">Sortuj: nazwa</option>
-          <option value="count">Sortuj: liczba transakcji</option>
-          {kind === 'expense' && <option value="budget">Sortuj: budżet</option>}
+        <input placeholder={t('categories.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('categories.search')} />
+        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('categories.sortAria')}>
+          <option value="name">{t('categories.sortName')}</option>
+          <option value="count">{t('categories.sortCount')}</option>
+          {kind === 'expense' && <option value="budget">{t('categories.sortBudget')}</option>}
         </select>
       </div>
       <div className="chips" style={{ marginBottom: 8 }}>
         {(
-          [
-            ['all', 'Wszystkie'],
-            ['used', 'Używane'],
-            ['unused', 'Nieużywane'],
-            ...(kind === 'expense' ? [['budget', 'Z budżetem']] : []),
-          ] as [Show, string][]
-        ).map(([id, label]) => (
+          ['all', 'used', 'unused', ...(kind === 'expense' ? ['budget'] : [])] as Show[]
+        ).map((id) => (
           <button key={id} className={`chip-btn ${show === id ? 'active' : ''}`} onClick={() => setShow(id)}>
-            {label} <span className="count">{counts[id]}</span>
+            {t(`categories.show.${id}`)} <span className="count">{counts[id]}</span>
           </button>
         ))}
       </div>
       {list.length === 0 ? (
-        <Empty title={ofKind.length ? 'Żadna kategoria nie pasuje do filtrów' : 'Brak kategorii'} />
+        <Empty title={ofKind.length ? t('categories.noMatch') : t('categories.none')} />
       ) : (
         <ul className="list-rows">
           {list.map((c) => (
@@ -166,17 +162,18 @@ export function CategoriesSection() {
               <div className="list-main">
                 <div className="list-title">{c.name}</div>
                 <div className="list-sub">
-                  {c.transaction_count} transakcji{c.monthly_budget ? ` · budżet ${money(c.monthly_budget)}/mies.` : ''}
+                  {t('categories.txCount', { count: c.transaction_count })}
+                  {c.monthly_budget ? t('categories.budgetPerMonth', { amount: money(c.monthly_budget) }) : ''}
                 </div>
               </div>
               <button
                 className="icon-btn"
-                aria-label="Usuń"
+                aria-label={t('common.delete')}
                 onClick={async (e) => {
                   e.stopPropagation()
                   const msg = c.transaction_count
-                    ? `Kategoria „${c.name}” ma ${c.transaction_count} transakcji — staną się „bez kategorii”. Usunąć?`
-                    : `Usunąć kategorię „${c.name}”?`
+                    ? t('categories.deleteWithTx', { name: c.name, count: c.transaction_count })
+                    : t('categories.deleteConfirm', { name: c.name })
                   if (!confirm(msg)) return
                   await api.deleteCategory(c.id)
                   bump()

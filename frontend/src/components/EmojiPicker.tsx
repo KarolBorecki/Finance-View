@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { t } from '../i18n'
 import { fuzzyScore } from '../fuzzy'
 
 /** Emoji pogrupowane tematycznie, z polskimi słowami do wyszukiwania. Format: „emoji słowa kluczowe”. */
@@ -83,6 +84,8 @@ const GROUPS: { id: string; label: string; icon: string; items: string }[] = [
   },
 ]
 
+type GroupId = keyof typeof import('../i18n/pl').pl.emoji.group
+
 const parsed = GROUPS.map((g) => ({
   ...g,
   list: g.items.split('|').map((x) => {
@@ -113,7 +116,7 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (v: 
     const seen = new Set<string>()
     // wyszukiwanie fuzzy (literówki, bez polskich znaków), najlepiej pasujące najpierw
     return parsed
-      .flatMap((g) => g.list.map((e) => ({ e, s: fuzzyScore(needle, e.kw, g.label) })))
+      .flatMap((g) => g.list.map((e) => ({ e, s: fuzzyScore(needle, e.kw, `${g.label} ${t(`emoji.group.${g.id as GroupId}`)}`) })))
       .filter((x) => x.s !== null)
       .sort((a, b) => b.s! - a.s!)
       .map((x) => x.e)
@@ -123,7 +126,7 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (v: 
   return (
     <div className="emoji-picker">
       <div className="emoji-top">
-        <span className="emoji-current" aria-label="Wybrana ikona">
+        <span className="emoji-current" aria-label={t('emoji.selected')}>
           {value || '∅'}
         </span>
         <input
@@ -131,15 +134,15 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (v: 
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Szukaj: kot, paliwo, kawa…"
-          aria-label="Szukaj emoji"
+          placeholder={t('emoji.searchPlaceholder')}
+          aria-label={t('emoji.searchAria')}
         />
         <input
           className="emoji-own"
           value={value}
           onChange={(e) => onChange(lastGrapheme(e.target.value).slice(0, 16))}
-          placeholder="własne"
-          aria-label="Własne emoji (wpisz z klawiatury)"
+          placeholder={t('emoji.own')}
+          aria-label={t('emoji.ownAria')}
           maxLength={16}
         />
       </div>
@@ -160,10 +163,10 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (v: 
               aria-selected={group === g.id}
               className={group === g.id ? 'active' : ''}
               onClick={() => setGroup(g.id)}
-              title={g.label}
+              title={t(`emoji.group.${g.id as GroupId}`)}
             >
               <span>{g.icon}</span>
-              <span className="emoji-tab-label">{g.label}</span>
+              <span className="emoji-tab-label">{t(`emoji.group.${g.id as GroupId}`)}</span>
             </button>
           ))}
         </div>
@@ -174,7 +177,7 @@ export function EmojiPicker({ value, onChange }: { value: string; onChange: (v: 
             {e.emoji}
           </button>
         ))}
-        {!results.length && <div className="small muted emoji-empty">Brak wyników — możesz wpisać własne emoji w polu obok.</div>}
+        {!results.length && <div className="small muted emoji-empty">{t('emoji.noResults')}</div>}
       </div>
     </div>
   )

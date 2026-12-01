@@ -4,18 +4,19 @@ import { api } from '../api'
 import { useData, usePeriod } from '../context'
 import { fmtDate, money } from '../format'
 import { fuzzyMatch } from '../fuzzy'
+import { t as tr } from '../i18n'
 import type { Category, Transaction } from '../types'
 import { TransactionForm } from './TransactionForm'
-import { Amount, Empty, ErrorBox, Loading, TxTags, TxTarget, useLoad } from './ui'
+import { Amount, Empty, ErrorBox, Loading, TxTags, TxTarget, useIsMobile, useLoad } from './ui'
 
 type Filter = 'all' | 'expense' | 'income' | 'saving' | 'transfer'
 
-const FILTERS: { id: Filter; label: string; types?: string[] }[] = [
-  { id: 'all', label: 'Wszystkie' },
-  { id: 'expense', label: 'Wydatki', types: ['expense'] },
-  { id: 'income', label: 'Wpływy', types: ['income'] },
-  { id: 'transfer', label: 'Własne', types: ['transfer_out', 'transfer_in', 'saving_deposit', 'saving_withdrawal'] },
-  { id: 'saving', label: 'Cele', types: ['saving_deposit', 'saving_withdrawal'] },
+const FILTERS: { id: Filter; types?: string[] }[] = [
+  { id: 'all' },
+  { id: 'expense', types: ['expense'] },
+  { id: 'income', types: ['income'] },
+  { id: 'transfer', types: ['transfer_out', 'transfer_in', 'saving_deposit', 'saving_withdrawal'] },
+  { id: 'saving', types: ['saving_deposit', 'saving_withdrawal'] },
 ]
 
 function icon(t: Transaction): { char: string; color: string } {
@@ -24,9 +25,11 @@ function icon(t: Transaction): { char: string; color: string } {
   return { char: '', color: t.category_color ?? '#8b8b93' }
 }
 
-function pages(current: number, total: number): (number | '…')[] {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i)
-  const set = new Set([0, total - 1, current - 1, current, current + 1].filter((p) => p >= 0 && p < total))
+/** Numery stron: pierwsza, ostatnia i sąsiedzi bieżącej (na telefonie mniej, żeby zmieściły się w jednym rzędzie). */
+function pages(current: number, total: number, compact = false): (number | '…')[] {
+  if (total <= (compact ? 5 : 7)) return Array.from({ length: total }, (_, i) => i)
+  const near = compact ? [current] : [current - 1, current, current + 1]
+  const set = new Set([0, total - 1, ...near].filter((p) => p >= 0 && p < total))
   const sorted = [...set].sort((a, b) => a - b)
   const out: (number | '…')[] = []
   sorted.forEach((p, i) => {
@@ -56,31 +59,31 @@ function CategoryMulti({ cats, value, onChange }: { cats: Category[]; value: str
   }, [open])
   const sel = new Set(value)
   const toggle = (id: string) => onChange(sel.has(id) ? value.filter((x) => x !== id) : [...value, id])
-  const names = value.map((v) => (v === 'none' ? 'Bez kategorii' : (cats.find((c) => String(c.id) === v)?.name ?? '?')))
-  const label = !value.length ? 'Wszystkie kategorie' : value.length === 1 ? names[0] : `${names[0]} +${value.length - 1}`
+  const names = value.map((v) => (v === 'none' ? tr('common.uncategorized') : (cats.find((c) => String(c.id) === v)?.name ?? '?')))
+  const label = !value.length ? tr('txList.allCategories') : value.length === 1 ? names[0] : `${names[0]} +${value.length - 1}`
   const shown = cats.filter((c) => !q.trim() || fuzzyMatch(q, c.name))
   const groups: [string, Category[]][] = [
-    ['Wydatki', shown.filter((c) => c.kind === 'expense')],
-    ['Wpływy', shown.filter((c) => c.kind === 'income')],
+    [tr('common.expenses'), shown.filter((c) => c.kind === 'expense')],
+    [tr('common.income'), shown.filter((c) => c.kind === 'income')],
   ]
   return (
     <div className="cat-multi" ref={ref}>
-      <button type="button" className={`cat-multi-btn ${value.length ? 'active' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Kategorie">
+      <button type="button" className={`cat-multi-btn ${value.length ? 'active' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={tr('common.categories')}>
         <span className="truncate">{label}</span>
         <span aria-hidden>▾</span>
       </button>
       {open && (
         <div className="cat-multi-panel" role="listbox" aria-multiselectable>
           <div className="cat-multi-top">
-            <input placeholder="Szukaj kategorii…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label="Szukaj kategorii" />
+            <input placeholder={tr('txList.searchCategory')} value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label={tr('txList.searchCategory')} />
             {value.length > 0 && (
               <button type="button" className="btn btn-text btn-sm" onClick={() => onChange([])}>
-                Wyczyść
+                {tr('common.clear')}
               </button>
             )}
           </div>
           <label className="cat-multi-item">
-            <input type="checkbox" checked={sel.has('none')} onChange={() => toggle('none')} /> ❔ Bez kategorii
+            <input type="checkbox" checked={sel.has('none')} onChange={() => toggle('none')} /> ❔ {tr('common.uncategorized')}
           </label>
           {groups.map(([title, list]) =>
             list.length ? (
@@ -146,6 +149,7 @@ export function TransactionList() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(() => Number(localStorage.getItem('finanse_page_size') ?? 15) || 15)
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const mobile = useIsMobile()
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 300)
@@ -178,8 +182,8 @@ export function TransactionList() {
     <>
       <div className="card-head" style={{ marginBottom: 10, scrollMarginTop: 80 }} id="lista">
         <div>
-          <h3>Transakcje</h3>
-          <div className="sub">{data.data ? `${total} w wybranym okresie` : ' '}</div>
+          <h3>{tr('common.transactions')}</h3>
+          <div className="sub">{data.data ? tr('txList.inPeriod', { count: total }) : ' '}</div>
         </div>
         {data.data && (filter === 'all' || filter === 'expense' || filter === 'income') && (
           <div className="tx-sums">
@@ -192,29 +196,29 @@ export function TransactionList() {
         <div className="chips">
           {FILTERS.map((f) => (
             <button key={f.id} className={`chip-btn ${filter === f.id ? 'active' : ''}`} onClick={() => setFilter(f.id)}>
-              {f.label}
+              {tr(`txList.filter.${f.id}`)}
             </button>
           ))}
           <button
             className={`chip-btn ${catSel.includes('none') ? 'active' : ''}`}
             onClick={() => setCatSel(catSel.includes('none') ? catSel.filter((x) => x !== 'none') : [...catSel, 'none'])}
-            title="Pokaż transakcje bez kategorii"
+            title={tr('txList.showUncategorized')}
           >
-            ❔ Bez kategorii
+            ❔ {tr('common.uncategorized')}
           </button>
           {!ownView && (
             <button
               className={`chip-btn ${hideOwn ? 'active' : ''}`}
               onClick={toggleHideOwn}
               aria-pressed={hideOwn}
-              title="Ukryj przelewy między Twoimi rachunkami i na cele oszczędnościowe"
+              title={tr('txList.hideOwnTitle')}
             >
-              ⇄ {hideOwn ? 'Bez przelewów własnych' : 'Ukryj przelewy własne'}
+              ⇄ {hideOwn ? tr('txList.ownHidden') : tr('txList.hideOwn')}
             </button>
           )}
         </div>
         <div className="search-row">
-          <input placeholder="Szukaj…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Szukaj" />
+          <input placeholder={tr('txList.searchPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('common.search')} />
           {(filter === 'all' || filter === 'expense' || filter === 'income') && <CategoryMulti cats={cats} value={catSel} onChange={setCatSel} />}
         </div>
       </div>
@@ -222,7 +226,7 @@ export function TransactionList() {
       {!data.data ? (
         <Loading />
       ) : data.data.items.length === 0 ? (
-        <Empty title="Brak transakcji">Zmień filtry albo dodaj transakcję przyciskiem +.</Empty>
+        <Empty title={tr('txList.empty')}>{tr('txList.emptyHint')}</Empty>
       ) : (
         <ul className="tx-list" style={{ opacity: data.loading ? 0.6 : 1 }}>
           {data.data.items.map((t) => {
@@ -234,7 +238,7 @@ export function TransactionList() {
                   {ic.char || cat?.icon || (t.description || '?').slice(0, 1).toUpperCase()}
                 </span>
                 <div style={{ minWidth: 0 }}>
-                  <div className="tx-title">{t.description || t.counterparty || <span className="muted">(brak opisu)</span>}</div>
+                  <div className="tx-title">{t.description || t.counterparty || <span className="muted">{tr('common.noDescription')}</span>}</div>
                   <div className="tx-meta">
                     <span>{fmtDate(t.date)}</span>
                     <TxTarget t={t} />
@@ -253,10 +257,10 @@ export function TransactionList() {
       {total > 0 && (
         <div className="pager">
           <div className="pager-pages">
-            <button className="page-btn" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Poprzednia strona">
+            <button className="page-btn" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label={tr('txList.prevPage')}>
               ‹
             </button>
-            {pages(page, pageCount).map((p, i) =>
+            {pages(page, pageCount, mobile).map((p, i) =>
               p === '…' ? (
                 <span key={`e${i}`} className="muted small">
                   …
@@ -267,7 +271,7 @@ export function TransactionList() {
                 </button>
               ),
             )}
-            <button className="page-btn" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)} aria-label="Następna strona">
+            <button className="page-btn" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)} aria-label={tr('txList.nextPage')}>
               ›
             </button>
           </div>
@@ -281,11 +285,11 @@ export function TransactionList() {
                 /* ignorujemy */
               }
             }}
-            aria-label="Na stronie"
+            aria-label={tr('txList.perPage')}
           >
             {[10, 15, 25, 50, 100].map((n) => (
               <option key={n} value={n}>
-                {n} na stronie
+                {tr('txList.perPageOption', { count: n })}
               </option>
             ))}
           </select>
