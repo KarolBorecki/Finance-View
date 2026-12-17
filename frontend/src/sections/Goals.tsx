@@ -4,9 +4,9 @@ import { api } from '../api'
 import { Empty, ErrorBox, Modal, Progress } from '../components/ui'
 import { useAdd, useData } from '../context'
 import { fmtDate, iso, money, PALETTE, pct } from '../format'
-import { currentLang, t as tr } from '../i18n'
+import { decimalComma, t as tr } from '../i18n'
 
-const dec = (v: number) => (currentLang() === 'pl' ? String(v).replace('.', ',') : String(v))
+const dec = (v: number) => (decimalComma() ? String(v).replace('.', ',') : String(v))
 import type { SavingsGoal } from '../types'
 
 function GoalForm({ initial, onClose }: { initial: Partial<SavingsGoal>; onClose: () => void }) {

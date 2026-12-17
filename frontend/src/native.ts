@@ -32,7 +32,7 @@ export function isAndroid(): boolean {
   }
 }
 
-// kopia bazy: na iOS w folderze Dokumenty aplikacji — widoczna w Plikach: Na moim iPhonie → Finance View;
+// kopia bazy: na iOS w folderze Dokumenty aplikacji — widoczna w Plikach: Na moim iPhonie → Finansly;
 // na Androidzie w prywatnym katalogu aplikacji (publiczny folder Dokumenty wymaga uprawnień, a po
 // ponownej instalacji aplikacja traci dostęp do własnych plików). Kopia zapasowa: „Zapisz kopię” → Udostępnij.
 const DB_FILE = 'finanse-dane.json'

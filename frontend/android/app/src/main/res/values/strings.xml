@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Finance View</string>
-    <string name="title_activity_main">Finance View</string>
+    <string name="app_name">Finansly</string>
+    <string name="title_activity_main">Finansly</string>
     <string name="package_name">pl.kawakey.finanse</string>
     <string name="custom_url_scheme">pl.kawakey.finanse</string>
 </resources>

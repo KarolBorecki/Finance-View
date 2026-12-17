@@ -1,4 +1,4 @@
-# Finance View — aplikacja do zarządzania finansami osobistymi
+# Finansly — aplikacja do zarządzania finansami osobistymi
 
 Wielu użytkowników, konfigurowalne kategorie, statystyki ze średnimi, import wyciągów CSV
 z **PKO BP (iPKO)**, **ING Bank Śląski**, **Credit Agricole**, **Bank Millennium** i **Revolut**
@@ -49,7 +49,7 @@ od czasu do czasu — usunięcie aplikacji z ekranu początkowego kasuje też je
 Ta sama wersja „na telefon” (tryb lokalny, bez serwera i logowania) zapakowana jako zwykła
 aplikacja iOS ([Capacitor](https://capacitorjs.com), projekt w `frontend/ios/`). Nie potrzebuje
 hostingu ani Safari, a dane są dodatkowo kopiowane do pliku widocznego w aplikacji **Pliki**
-(*Na moim iPhonie → Finance View → finanse-dane.json*). *Zapisz kopię* otwiera systemowe okno
+(*Na moim iPhonie → Finansly → finanse-dane.json*). *Zapisz kopię* otwiera systemowe okno
 **Udostępnij** (Zachowaj w Plikach, AirDrop, Mail).
 
 Potrzebne: **Mac z Xcode 16+**, **Node.js 22+** (wymaga go Capacitor), kabel do iPhone'a i Apple ID (wystarczy darmowe).
@@ -73,6 +73,11 @@ Po zmianach w kodzie: `npm run build:ios` i ponownie **▶ Run** — dane w apli
 Z **darmowym** Apple ID aplikacja działa 7 dni, potem wystarczy ponownie kliknąć **▶ Run**
 (dane zostają, o ile nie usuniesz aplikacji). Płatne konto Apple Developer: rok ważności,
 TestFlight i instalacja bez kabla.
+
+**Ikona:** źródłem jest `frontend/public/icon.svg` (litera F z zaokrąglonych belek na grafitowym tle).
+Po jej zmianie `npm run icons` (wymaga Chrome) odtwarza ikony PWA (`public/icon-*.png`, `apple-touch-icon.png`)
+i ikonę Xcode (`AppIcon.appiconset`). `favicon.svg`, znak na `#splash` w `index.html` i `BrandMark`
+w `Layout.tsx` są rysowane ręcznie — zmieniaj je razem z `icon.svg`.
 
 **Ekran startowy (splash):** grafika jest w `frontend/index.html` (`#splash`). Po jej zmianie `npm run splash`
 (wymaga Chrome) odtwarza obrazy dla Xcode (`Splash.imageset`, używane przez `LaunchScreen.storyboard`) i dla
@@ -127,10 +132,10 @@ Po zmianach w kodzie: `npm run build:android` i ponownie **▶ Run** (albo `npm 
 aplikacji zostają. Przed wydaniem nowej wersji zwiększ `versionCode` w `frontend/android/app/build.gradle`.
 Identyfikator aplikacji (`pl.kawakey.finanse`) jest w `capacitor.config.ts` i w `android/app/build.gradle`.
 
-**Ikona i ekran startowy:** `npm run android:assets` (wymaga Chrome) generuje ikonę adaptacyjną (tło i moneta
+**Ikona i ekran startowy:** `npm run android:assets` (wymaga Chrome) generuje ikonę adaptacyjną (tło i znak
 z `public/icon.svg` jako osobne warstwy — launcher przycina je do koła, „squircle” itp.) oraz ekran startowy
-z logo z `#splash` w `index.html` na czarnym tle. Android 12+ pokazuje na starcie samo logo na środku —
-napis „Finance View” jest tylko w aplikacji. Po zmianie grafik uruchom skrypt ponownie.
+ze znakiem F na czarnym tle. Android 12+ pokazuje na starcie sam znak na środku — napis „Finansly” jest
+tylko w aplikacji. Po zmianie grafik uruchom skrypt ponownie.
 
 > Folder `android/app/src/main/assets/public` jest generowany (`npm run build:android`) i nie trafia do
 > repozytorium. Aplikacja na Androida używa tego samego zbudowanego katalogu `dist-ios` co iOS.
@@ -247,19 +252,21 @@ z wygaszoną krawędzią (widać, że jest więcej), pola formularzy w rozmiarze
 wyłączone jest automatyczne powiększanie ekranu przy wejściu w pole; powiększanie dwoma palcami działa) i przyciski o wysokości min. ~40 px. Ustawienia zapisują się na koncie (albo na
 urządzeniu w trybie lokalnym).
 
-**Język interfejsu** (*Ustawienia → Wygląd → Język*): polski (domyślny) albo angielski — zmiana
+**Język interfejsu** (*Ustawienia → Wygląd → Język*): polski (domyślny), angielski albo ukraiński — zmiana
 działa od razu i jest zapamiętywana na urządzeniu. Tłumaczenia obsługuje
 [i18next](https://www.i18next.com/) (`react-i18next`): teksty są w `frontend/src/i18n/pl.ts`
-(wzorzec kluczy) i `en.ts`. Nowy język: skopiuj `en.ts` jako np. `de.ts`, przetłumacz wartości
+(wzorzec kluczy), `en.ts` i `uk.ts`. Nowy język: skopiuj `en.ts` jako np. `de.ts`, przetłumacz wartości
 (TypeScript pilnuje, żeby nie zabrakło żadnego klucza) i dopisz go do `LANGUAGES` oraz `resources`
 w `frontend/src/i18n/index.ts`. Formy liczby mnogiej to sufiksy `_one/_few/_many/_other` (wg
-`Intl.PluralRules` danego języka). Nazwy kategorii, reguł i komunikaty z serwera (np. błędy,
+`Intl.PluralRules` danego języka); brakująca forma = `_other`. Języki z trzema formami (jak ukraiński:
+1 день, 2 дні, 5 днів) używają typu `ShapeWithPlurals`, który pozwala dopisać `_few` i `_many`.
+Przecinek dziesiętny i daty `dd.mm.rrrr` są we wszystkich językach poza angielskim (`decimalComma()`). Nazwy kategorii, reguł i komunikaty z serwera (np. błędy,
 rytm wydatków stałych) zostają w języku, w którym je zapisano.
 
 **Ustawienia → Konto**: zmiana nazwy (wyświetlanej w menu), nazwy użytkownika do logowania (z
 serwerem), **obrazek profilowy** z 12 wbudowanych (zwierzaki, skarbonka, góry, planeta, fale — albo
-inicjał) widoczny w górnym pasku oraz *Wyloguj*. Ikona aplikacji to złota moneta z rosnącym
-wykresem na fioletowym tle (PWA, ekran początkowy iPhone'a, aplikacja z Xcode i na Androida).
+inicjał) widoczny w górnym pasku oraz *Wyloguj*. Ikona aplikacji to jasna litera F z zaokrąglonych
+belek na grafitowym tle (PWA, ekran początkowy iPhone'a, aplikacja z Xcode i na Androida).
 
 ### Logowanie
 W trybie lokalnym (bez serwera) logowania nie ma — patrz *iPhone* wyżej. Z serwerem:
@@ -692,7 +699,7 @@ frontend/
   capacitor.config.ts  # aplikacje iOS i Android: identyfikator, nazwa, katalog dist-ios, paski systemu
   ios/                 # projekt Xcode (App.xcodeproj, ikona, ekran startowy, Info.plist)
   android/             # projekt Android Studio / Gradle (app/build.gradle, ikona, ekran startowy, AndroidManifest.xml)
-  scripts/             # splash.mjs (ekran startowy PWA/iOS), android-assets.mjs (ikona i splash Androida),
+  scripts/             # icons.mjs (ikony PWA/iOS), splash.mjs (ekran startowy PWA/iOS), android-assets.mjs (ikona i splash Androida),
                        # gradle.mjs (budowanie APK z terminala)
 samples/               # przykładowe wyciągi CSV
 Dockerfile, docker-compose.yml  # obraz z frontendem i API, dane w wolumenie /data

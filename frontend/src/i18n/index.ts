@@ -2,10 +2,12 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { en } from './en'
 import { pl } from './pl'
+import { uk } from './uk'
 
 export const LANGUAGES = [
   { id: 'pl', label: 'Polski', flag: '🇵🇱', locale: 'pl-PL' },
   { id: 'en', label: 'English', flag: '🇬🇧', locale: 'en-GB' },
+  { id: 'uk', label: 'Українська', flag: '🇺🇦', locale: 'uk-UA' },
 ] as const
 export type Lang = (typeof LANGUAGES)[number]['id']
 
@@ -27,7 +29,7 @@ function initialLang(): Lang {
 }
 
 void i18n.use(initReactI18next).init({
-  resources: { pl: { translation: pl }, en: { translation: en } },
+  resources: { pl: { translation: pl }, en: { translation: en }, uk: { translation: uk } },
   lng: initialLang(),
   fallbackLng: DEFAULT_LANG,
   supportedLngs: LANGUAGES.map((l) => l.id),
@@ -58,6 +60,11 @@ export function currentLang(): Lang {
 /** Ustawienia regionalne (BCP 47) do Intl: liczby, kwoty, sortowanie. */
 export function locale(): string {
   return LANGUAGES.find((l) => l.id === currentLang())!.locale
+}
+
+/** true dla języków z przecinkiem dziesiętnym i datą dd.mm.rrrr (polski, ukraiński). */
+export function decimalComma(): boolean {
+  return currentLang() !== 'en'
 }
 
 export function setLanguage(lng: Lang) {

@@ -11,27 +11,12 @@ import { Avatar } from './avatars'
 import { scrollTopIfActive, useAutoHideNav, usePrivacyReveal, usePullToRefresh, useScrollFades, useShowToTop } from './mobile'
 
 export function BrandMark({ size = 28 }: { size?: number }) {
-  // ta sama grafika co ikona aplikacji (public/icon.svg): złota moneta z rosnącym wykresem
+  // ta sama grafika co ikona aplikacji (public/icon.svg): litera F z zaokrąglonych belek na grafitowym tle
   return (
     <span className="brand-mark" aria-hidden>
       <svg viewBox="0 0 32 32" width={size} height={size}>
-        <defs>
-          <linearGradient id="bm-bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#4338ca" />
-            <stop offset="0.55" stopColor="#7c3aed" />
-            <stop offset="1" stopColor="#c026d3" />
-          </linearGradient>
-          <linearGradient id="bm-coin" x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0" stopColor="#fff1b8" />
-            <stop offset="0.45" stopColor="#fcd34d" />
-            <stop offset="1" stopColor="#f59e0b" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="9" fill="url(#bm-bg)" />
-        <circle cx="16" cy="16.8" r="11" fill="#c2700a" />
-        <circle cx="16" cy="16" r="11" fill="url(#bm-coin)" />
-        <path d="M10 20 L14 16 L17 18.5 L21.5 13.5" fill="none" stroke="#3b0764" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M18.6 12.6 L22.6 12.2 L22.2 16.2 Z" fill="#3b0764" stroke="#3b0764" strokeWidth="1" strokeLinejoin="round" />
+        <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="#111214" stroke="#ffffff" strokeOpacity="0.12" />
+        <path d="M12 9.6V23.4M12 9.6H22.9M12 16.5H19.4" fill="none" stroke="#f2efe8" strokeWidth="4.4" strokeLinecap="round" />
       </svg>
     </span>
   )
@@ -126,7 +111,7 @@ export function Layout() {
       <header className="topbar">
         <NavLink to="/" className="brand">
           <BrandMark />
-          <span>Finance View</span>
+          <span>Finansly</span>
         </NavLink>
         <nav className="topnav">
           {NAV.map((n) => (

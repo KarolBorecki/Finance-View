@@ -1,4 +1,4 @@
-import { currentLang, locale, t } from './i18n'
+import { currentLang, decimalComma, locale, t } from './i18n'
 import type { TransactionType } from './types'
 
 /** Formatery Intl tworzone raz na język (zmiana języka = nowe formatery). */
@@ -67,7 +67,7 @@ export function moneyShort(v: number): string {
 export function pct(v: number | null | undefined, digits = 1): string {
   if (v === null || v === undefined) return '—'
   const s = (v * 100).toFixed(digits)
-  return `${currentLang() === 'pl' ? s.replace('.', ',') : s}%`
+  return `${decimalComma() ? s.replace('.', ',') : s}%`
 }
 
 /** Data lokalna w formacie YYYY-MM-DD (bez przesunięć strefy czasowej). */
@@ -84,7 +84,7 @@ export function today(): string {
 export function fmtDate(s: string | null | undefined): string {
   if (!s) return '—'
   const [y, m, d] = s.slice(0, 10).split('-')
-  return currentLang() === 'pl' ? `${d}.${m}.${y}` : `${d}/${m}/${y}`
+  return decimalComma() ? `${d}.${m}.${y}` : `${d}/${m}/${y}`
 }
 
 const MONTHS: Record<string, { short: string[]; full: string[] }> = {
@@ -96,6 +96,10 @@ const MONTHS: Record<string, { short: string[]; full: string[] }> = {
     short: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     full: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   },
+  uk: {
+    short: ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'],
+    full: ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'],
+  },
 }
 
 const WEEKDAYS: Record<string, { short: string[]; full: string[] }> = {
@@ -106,6 +110,10 @@ const WEEKDAYS: Record<string, { short: string[]; full: string[] }> = {
   en: {
     short: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     full: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  },
+  uk: {
+    short: ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'],
+    full: ['понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота', 'неділя'],
   },
 }
 

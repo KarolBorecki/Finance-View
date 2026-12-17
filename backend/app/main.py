@@ -19,7 +19,7 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
-app = FastAPI(title="Finance View — API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Finansly — API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

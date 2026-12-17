@@ -124,4 +124,4 @@ def export_all(db: DB, user: CurrentUser):
         ],
     }
     stamp = datetime.now().strftime("%Y-%m-%d")
-    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="finance-view-kopia-{stamp}.json"'})
+    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="finansly-kopia-{stamp}.json"'})

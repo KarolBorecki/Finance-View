@@ -418,7 +418,7 @@ export const en: Shape<typeof pl> = {
       undone: 'Import undone',
     },
     data: {
-      backupFile: 'finance-view-backup-{{date}}.json',
+      backupFile: 'finansly-backup-{{date}}.json',
       downloaded: 'Backup downloaded',
       restoreConfirm: 'Replace all data on this device with this backup? Current data cannot be recovered.',
       restored: 'Backup loaded - {{count}} transactions',
@@ -437,7 +437,7 @@ export const en: Shape<typeof pl> = {
       stored: 'Stored data',
       storedCounts: '{{tx}} transactions · {{accounts}} accounts · {{categories}} categories',
       location: 'Storage location',
-      locNative: 'Files → On My iPhone → Finance View',
+      locNative: 'Files → On My iPhone → Finansly',
       locNativeAndroid: 'app storage (included in Google backup if enabled)',
       locOpfs: 'private app folder',
       locIdbNative: 'app database copy',
@@ -668,7 +668,7 @@ export const en: Shape<typeof pl> = {
     localSave: 'Could not save data on this device',
     localInactive: 'Local mode is not active',
     invalidBackup: 'Invalid backup file (not valid JSON).',
-    notOurBackup: 'This file is not a Finance View backup.',
+    notOurBackup: 'This file is not a Finansly backup.',
   },
   emoji: {
     group: {

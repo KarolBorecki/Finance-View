@@ -5,7 +5,7 @@ import { Empty, ErrorBox, Modal } from '../components/ui'
 import { useData } from '../context'
 import { fuzzyScore } from '../fuzzy'
 import { money, PALETTE } from '../format'
-import { currentLang, t } from '../i18n'
+import { decimalComma, t } from '../i18n'
 import type { Category, CategoryKind } from '../types'
 
 
@@ -15,7 +15,7 @@ export function CategoryForm({ initial, onClose }: { initial: Partial<Category>;
   const [kind, setKind] = useState<CategoryKind>(initial.kind ?? 'expense')
   const [color, setColor] = useState(initial.color ?? PALETTE[0])
   const [icon, setIcon] = useState(initial.icon ?? '')
-  const [budget, setBudget] = useState(initial.monthly_budget ? (currentLang() === 'pl' ? String(initial.monthly_budget).replace('.', ',') : String(initial.monthly_budget)) : '')
+  const [budget, setBudget] = useState(initial.monthly_budget ? (decimalComma() ? String(initial.monthly_budget).replace('.', ',') : String(initial.monthly_budget)) : '')
   const [error, setError] = useState<string | null>(null)
 
   async function submit(e: FormEvent) {

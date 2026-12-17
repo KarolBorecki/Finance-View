@@ -1,4 +1,4 @@
-# Finance View — jeden obraz: zbudowany frontend (React) + API (FastAPI), baza SQLite w /data.
+# Finansly — jeden obraz: zbudowany frontend (React) + API (FastAPI), baza SQLite w /data.
 #   docker compose up -d --build        → http://localhost:8000
 
 # ---------- 1. frontend ----------

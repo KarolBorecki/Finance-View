@@ -35,7 +35,7 @@ export function LoginPage() {
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
           <BrandMark size={48} />
-          <h1>{mode === 'login' ? 'Finance View' : t('login.newAccount')}</h1>
+          <h1>{mode === 'login' ? 'Finansly' : t('login.newAccount')}</h1>
         </div>
         <input
           value={username}

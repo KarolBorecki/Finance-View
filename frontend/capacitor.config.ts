@@ -15,7 +15,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
  */
 const config: CapacitorConfig = {
   appId: 'pl.kawakey.finanse',
-  appName: 'Finance View',
+  appName: 'Finansly',
   webDir: 'dist-ios',
   // czarne tło od pierwszej klatki — bez białego błysku przy starcie
   backgroundColor: '#000000',

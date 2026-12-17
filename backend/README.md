@@ -1,4 +1,4 @@
-# Finance View — backend
+# Finansly — backend
 
 ```bash
 uv sync

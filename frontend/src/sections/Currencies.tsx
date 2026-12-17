@@ -4,7 +4,7 @@ import { api } from '../api'
 import { ErrorBox, Loading } from '../components/ui'
 import { useData } from '../context'
 import { money } from '../format'
-import { currentLang, t } from '../i18n'
+import { decimalComma, t } from '../i18n'
 import type { CurrencyRates } from '../types'
 
 interface Row {
@@ -12,7 +12,7 @@ interface Row {
   value: string
 }
 
-const fmtRate = (v: number) => (currentLang() === 'pl' ? String(v).replace('.', ',') : String(v))
+const fmtRate = (v: number) => (decimalComma() ? String(v).replace('.', ',') : String(v))
 const parseRate = (v: string) => {
   const n = Number(v.replace(/\s/g, '').replace(',', '.'))
   return v.trim() && Number.isFinite(n) && n > 0 ? n : null

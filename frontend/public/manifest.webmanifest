@@ -1,6 +1,6 @@
 {
-  "name": "Finance View",
-  "short_name": "Finance View",
+  "name": "Finansly",
+  "short_name": "Finansly",
   "description": "Domowe finanse: import wyciągów CSV, kategorie, statystyki i salda kont.",
   "lang": "pl",
   "start_url": "./",

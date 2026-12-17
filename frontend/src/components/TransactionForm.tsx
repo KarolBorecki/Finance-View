@@ -3,7 +3,7 @@ import { Trans } from 'react-i18next'
 import { api } from '../api'
 import { useData, usePeriod, useToast } from '../context'
 import { fmtAccount, fmtDate, iso, money, num, PALETTE, today } from '../format'
-import { currentLang, t as tr } from '../i18n'
+import { currentLang, decimalComma, t as tr } from '../i18n'
 import { reasonLabel } from '../i18n/reasons'
 import type { DuplicateHit, RefundCandidate, Transaction, TransactionType } from '../types'
 import { AccountOptions } from './AccountOptions'
@@ -23,7 +23,7 @@ const kindOf = (t: TransactionType): Kind => (t === 'expense' || t === 'income' 
 const parseAmount = (v: string) => Number(v.replace(/\s/g, '').replace(',', '.'))
 const fmtInput = (v: number) => {
   const s = String(Math.round(v * 100) / 100)
-  return currentLang() === 'pl' ? s.replace('.', ',') : s
+  return decimalComma() ? s.replace('.', ',') : s
 }
 const curLabel = (c: string) => (c === 'PLN' ? tr('txForm.currencyPLN') : c)
 

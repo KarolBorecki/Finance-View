@@ -2,10 +2,10 @@
  * Generuje grafiki aplikacji na Androida z tych samych źródeł co PWA i iOS:  npm run android:assets
  * (wymaga Chrome/Chromium; inna ścieżka: CHROME=/…)
  *   - ikona adaptacyjna (Android 8+): mipmap-*dpi/ic_launcher_background.png + ic_launcher_foreground.png
- *     — tło i moneta z public/icon.svg, osobno, żeby launcher mógł je przyciąć do dowolnego kształtu
+ *     — tło i znak z public/icon.svg, osobno, żeby launcher mógł je przyciąć do dowolnego kształtu
  *   - ikona dla Androida 7: mipmap-*dpi/ic_launcher.png (zaokrąglony kwadrat) i ic_launcher_round.png (koło)
- *   - ekran startowy Androida 12+ (i biblioteki zgodności): drawable-*dpi/splash_icon.png — logo z #splash
- *     w index.html, na czarnym tle (styles.xml → windowSplashScreenBackground)
+ *   - ekran startowy Androida 12+ (i biblioteki zgodności): drawable-*dpi/splash_icon.png — znak z icon.svg
+ *     na czarnym tle (styles.xml → windowSplashScreenBackground), tej samej wielkości co na #splash w index.html
  *   - zapasowy pełnoekranowy splash: drawable(-port|-land)-*dpi/splash.png — cały #splash z index.html
  */
 import { execFileSync } from 'node:child_process'
@@ -19,20 +19,21 @@ const res = join(root, 'android/app/src/main/res')
 const html = readFileSync(join(root, 'index.html'), 'utf8')
 const iconSvg = readFileSync(join(root, 'public/icon.svg'), 'utf8')
 
-// public/icon.svg: definicje gradientów, tło (dwa prostokąty 512×512) i moneta z wykresem
-const iconDefs = /<defs>[\s\S]*?<\/defs>/.exec(iconSvg)[0]
+// public/icon.svg: (opcjonalnie) <defs>, tło = prostokąty 512×512, reszta to znak
+const iconDefs = /<defs>[\s\S]*?<\/defs>/.exec(iconSvg)?.[0] ?? ''
 const iconBody = iconSvg
-  .replace(/^[\s\S]*?<\/defs>/, '')
+  .replace(/^[\s\S]*?<svg[^>]*>/, '')
+  .replace(/<defs>[\s\S]*?<\/defs>/, '')
   .replace(/<metadata>[\s\S]*?<\/metadata>/g, '')
+  .replace(/<!--[\s\S]*?-->/g, '')
   .replace(/<\/svg>\s*$/, '')
-const iconBg = (iconBody.match(/<rect width="512" height="512"[^>]*\/>/g) ?? []).join('')
+const bgRects = iconBody.match(/<rect width="512" height="512"[^>]*\/>/g) ?? []
+const iconBg = bgRects.join('')
 const iconArt = iconBody.replace(/<rect width="512" height="512"[^>]*\/>/g, '').trim()
 
-// index.html: #splash (styl + SVG) i samo logo (bez napisu) do ekranu startowego Androida 12+
+// index.html: #splash (styl + SVG) do zapasowego pełnoekranowego splasha
 const splashStyle = /<style id="splash-style">([\s\S]*?)<\/style>/.exec(html)[1]
 const splash = /<div id="splash">[\s\S]*?<\/div>/.exec(html)[0]
-const splashDefs = /<defs>[\s\S]*?<\/defs>/.exec(splash)[0]
-const splashLogo = /<g transform="translate\(140 0\) scale\(\.703125\)">([\s\S]*?)<\/g>/.exec(splash)[1]
 
 const candidates = [process.env.CHROME, 'google-chrome', 'chromium', 'chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean)
 const chrome = candidates.find((c) => {
@@ -73,18 +74,8 @@ const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }
 
 // Warstwy ikony adaptacyjnej mają 108 dp, z czego widać środkowe 72 dp (reszta na efekty launchera).
 // Widoczne 72 dp = cała ikona 512×512, więc płótno to 768 jednostek (-128…640). Tło wychodzi poza krawędź,
-// moneta jest lekko pomniejszona (×0,82), żeby zmieściła się w strefie bezpiecznej (koło 66 dp).
-const bgLayer = `
-  <defs>
-    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
-      <stop offset="0" stop-color="#4338ca"/><stop offset="0.55" stop-color="#7c3aed"/><stop offset="1" stop-color="#c026d3"/>
-    </linearGradient>
-    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="153.6" cy="102.4" r="409.6">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect x="-128" y="-128" width="768" height="768" fill="url(#bg)"/>
-  <rect x="-128" y="-128" width="768" height="768" fill="url(#glow)"/>`
+// znak jest lekko pomniejszony (×0,82), żeby zmieścił się w strefie bezpiecznej (koło 66 dp).
+const bgLayer = iconDefs + bgRects.map((r) => r.replace('width="512" height="512"', 'x="-128" y="-128" width="768" height="768"')).join('')
 const art = (k) => `<g transform="translate(256 256) scale(${k}) translate(-256 -256)">${iconArt}</g>`
 
 for (const [d, s] of Object.entries(densities)) {
@@ -99,9 +90,10 @@ for (const [d, s] of Object.entries(densities)) {
   shot(svg(legacy, '-22 -22 556 556', `${iconDefs}<clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath><g clip-path="url(#c)">${iconBg}${art(0.82)}</g>`), legacy, legacy, join(mip, 'ic_launcher_round.png'))
 
   // Android 12+: ikona ekranu startowego bez tła ma 288 dp i musi mieścić się w kole o średnicy 192 dp.
-  // Logo (zaokrąglony kwadrat) ma 124 dp — tyle co na #splash w index.html na typowym telefonie.
+  // Pole 512×512 z icon.svg ma 170 dp (znak ≈ 96 dp wysokości) — mniej więcej tyle co na #splash w index.html.
   const icon = Math.round(288 * s)
-  shot(svg(icon, '0 0 288 288', `${splashDefs}<g transform="translate(82 82) scale(${124 / 512})">${splashLogo}</g>`), icon, icon, join(res, `drawable-${d}`, 'splash_icon.png'))
+  const box = 170
+  shot(svg(icon, '0 0 288 288', `${iconDefs}<g transform="translate(${(288 - box) / 2} ${(288 - box) / 2}) scale(${box / 512})">${iconArt}</g>`), icon, icon, join(res, `drawable-${d}`, 'splash_icon.png'))
 }
 
 // Zapasowy splash pełnoekranowy (rozmiary jak w szablonie Capacitora)

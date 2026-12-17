@@ -14,6 +14,7 @@
     "android:run": "npm run build:android && cap run android",
     "android:apk": "npm run build:android && node scripts/gradle.mjs assembleDebug",
     "android:release": "npm run build:android && node scripts/gradle.mjs bundleRelease assembleRelease",
+    "icons": "node scripts/icons.mjs",
     "splash": "node scripts/splash.mjs",
     "android:assets": "node scripts/android-assets.mjs",
     "lint": "oxlint",

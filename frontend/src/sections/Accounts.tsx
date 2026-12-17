@@ -3,7 +3,7 @@ import { api } from '../api'
 import { Empty, ErrorBox, Modal } from '../components/ui'
 import { useData } from '../context'
 import { BANK_LABEL, fmtAccount, fmtDate, fmtIdentifier, fmtPhone, iso, money, orderAccounts, PALETTE } from '../format'
-import { currentLang, t } from '../i18n'
+import { decimalComma, t } from '../i18n'
 import type { Account } from '../types'
 
 const BANK_OPTIONS = [
@@ -115,7 +115,7 @@ export function AccountForm({ initial, onClose, onSaved }: { initial: Partial<Ac
   const [color, setColor] = useState(initial.color ?? '#0f766e')
   const [goalId, setGoalId] = useState(initial.savings_goal_id ? String(initial.savings_goal_id) : '')
   const [anchor, setAnchor] = useState(
-    initial.balance_anchor !== null && initial.balance_anchor !== undefined ? currentLang() === 'pl'
+    initial.balance_anchor !== null && initial.balance_anchor !== undefined ? decimalComma()
         ? String(initial.balance_anchor).replace('.', ',')
         : String(initial.balance_anchor)
       : '',

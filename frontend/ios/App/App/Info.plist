@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>pl</string>
 	<key>CFBundleDisplayName</key>
-        <string>Finance View</string>
+        <string>Finansly</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -64,7 +64,7 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
-	<!-- folder Dokumenty aplikacji w Plikach (Na moim iPhonie → Finance View): kopia bazy i kopie zapasowe -->
+	<!-- folder Dokumenty aplikacji w Plikach (Na moim iPhonie → Finansly): kopia bazy i kopie zapasowe -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

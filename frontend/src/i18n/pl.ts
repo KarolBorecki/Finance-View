@@ -415,7 +415,7 @@ export const pl = {
       undone: 'Import cofnięty',
     },
     data: {
-      backupFile: 'finance-view-kopia-{{date}}.json',
+      backupFile: 'finansly-kopia-{{date}}.json',
       downloaded: 'Pobrano kopię zapasową',
       restoreConfirm: 'Zastąpić wszystkie dane na tym urządzeniu tą kopią? Obecnych danych nie będzie można odzyskać.',
       restored: 'Wczytano kopię zapasową – {{count}} transakcji',
@@ -434,7 +434,7 @@ export const pl = {
       stored: 'Zapisane dane',
       storedCounts: '{{tx}} transakcji · {{accounts}} kont · {{categories}} kategorii',
       location: 'Miejsce zapisu',
-      locNative: 'Pliki → Na moim iPhonie → Finance View',
+      locNative: 'Pliki → Na moim iPhonie → Finansly',
       locNativeAndroid: 'pamięć aplikacji (objęta kopią Google, jeśli włączona)',
       locOpfs: 'prywatny folder aplikacji',
       locIdbNative: 'kopia bazy aplikacji',
@@ -665,7 +665,7 @@ export const pl = {
     localSave: 'Nie udało się zapisać danych na tym urządzeniu',
     localInactive: 'Tryb lokalny nie jest aktywny',
     invalidBackup: 'Nieprawidłowy plik kopii zapasowej (błędny JSON).',
-    notOurBackup: 'Ten plik nie jest kopią zapasową Finance View.',
+    notOurBackup: 'Ten plik nie jest kopią zapasową Finansly.',
   },
   emoji: {
     group: {
