@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English -->
+<resources>
+    <string name="widget_spend_name">Spent this month</string>
+    <string name="widget_spend_desc">How much you have spent since the start of the month, compared with last month</string>
+    <string name="widget_balance_name">Month balance</string>
+    <string name="widget_balance_desc">Income, expenses, savings and what is left over</string>
+    <string name="widget_accounts_name">Account balances</string>
+    <string name="widget_accounts_desc">Total balance and the balance of each account</string>
+    <string name="widget_budgets_name">Budgets and goals</string>
+    <string name="widget_budgets_desc">Category budget usage and savings goal progress</string>
+    <string name="widget_open_app">Open Finansly to load your data</string>
+</resources>

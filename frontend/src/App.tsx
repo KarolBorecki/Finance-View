@@ -6,6 +6,7 @@ import { detectMode, enableLocal, forgetMode, type ModeResult } from './mode'
 import { BrandMark, Layout } from './components/Layout'
 import { ProposalProvider } from './components/RuleProposals'
 import { AuthProvider, DataProvider, PeriodProvider, ToastProvider, useAuth } from './context'
+import { HomeWidgetsSync } from './homeWidgets'
 import { DashboardPage } from './pages/Dashboard'
 import { LoginPage } from './pages/Login'
 import { SettingsPage } from './pages/Settings'
@@ -43,6 +44,8 @@ function Gate() {
         <PeriodProvider>
           <ProposalProvider>
             <AppRoutes />
+            {/* widgety na ekranie głównym telefonu (tylko aplikacja natywna) */}
+            <HomeWidgetsSync />
           </ProposalProvider>
         </PeriodProvider>
       </DataProvider>

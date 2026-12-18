@@ -73,6 +73,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Aparat służy do zrobienia zdjęcia paragonu lub potwierdzenia, z którego odczytamy wydatek. Zdjęcie nie opuszcza telefonu.</string>
 	<!-- tylko standardowe szyfrowanie systemu — bez pytania o eksport przy wysyłce do TestFlight -->
+	<!-- widgety (FinanslyWidget): wspólna grupa aplikacji, do której wtyczka FinanslyWidgets zapisuje statystyki -->
+	<key>FinanslyAppGroup</key>
+	<string>$(APP_GROUP_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

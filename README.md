@@ -140,6 +140,52 @@ tylko w aplikacji. Po zmianie grafik uruchom skrypt ponownie.
 > Folder `android/app/src/main/assets/public` jest generowany (`npm run build:android`) i nie trafia do
 > repozytorium. Aplikacja na Androida używa tego samego zbudowanego katalogu `dist-ios` co iOS.
 
+## Widgety na ekranie głównym (Android i iPhone)
+
+Aplikacja natywna (Android Studio / APK i Xcode) ma cztery widgety ze statystykami. Każdy można dodać
+kilka razy i w różnych rozmiarach — większy widget pokazuje więcej wierszy:
+
+| Widget | Co pokazuje | Rozmiary |
+|---|---|---|
+| **Wydatki w tym miesiącu** | kwota od 1. dnia miesiąca, porównanie z tym samym dniem poprzedniego miesiąca, średnio dziennie | Android 2×1–2×2+; iPhone mały, średni oraz ekran blokady |
+| **Bilans miesiąca** | przychody, wydatki, oszczędności, co zostaje, odsetek oszczędzanych przychodów | Android 2×2+; iPhone mały, średni |
+| **Salda kont** | łączne saldo i salda kont (walutowe z równowartością w zł) | Android 2×2+; iPhone mały, średni, duży |
+| **Budżety i cele** | wykorzystanie budżetów kategorii (najbliższe limitu na górze) i postęp celów oszczędnościowych | Android 4×2+; iPhone mały, średni, duży |
+
+**Dodawanie:** Android — przytrzymaj puste miejsce na ekranie głównym → *Widżety* → *Finansly*;
+iPhone — przytrzymaj ekran → *Edytuj* → *Dodaj widżet* → *Finansly* (ekran blokady: przytrzymaj go → *Dostosuj*).
+
+Widgety niczego nie liczą same: aplikacja po każdej zmianie danych i po powrocie na pierwszy plan składa
+gotową migawkę (kwoty w języku i formacie aplikacji) i przekazuje ją widgetom (`src/homeWidgets.ts` → wtyczka
+`FinanslyWidgets`). Dlatego po dodaniu widgetu otwórz raz aplikację. Gdy zacznie się nowy miesiąc, a aplikacja
+nie była otwierana, widget prosi o jej otwarcie zamiast pokazywać liczby z poprzedniego miesiąca. Kolory
+widgetów idą za jasnym/ciemnym motywem telefonu. Dotknięcie widgetu otwiera aplikację.
+
+**Android:** nic więcej nie trzeba — `npm run android:apk` (albo `npm run android`) i widgety są w aplikacji.
+Kod: `android/app/src/main/java/pl/kawakey/finanse/widgets/`, układy `res/layout/widget_*.xml`,
+opisy w `res/xml/widget_*_info.xml`, kolory `res/values(-night)/widget_colors.xml`.
+
+**iPhone (iOS 17+):** widgety to osobne rozszerzenie `FinanslyWidgetExtension` (folder `ios/App/FinanslyWidget/`),
+już dodane do projektu Xcode. Aplikacja i widgety dzielą dane przez grupę aplikacji (App Group)
+`group.pl.kawakey.finanse`. Przy pierwszym uruchomieniu w Xcode:
+
+1. Projekt **App** → target **App** → *Signing & Capabilities*: wybierz *Team*. Sprawdź, że jest sekcja
+   *App Groups* z zaznaczonym `group.pl.kawakey.finanse` (jeśli jest na czerwono, odznacz i zaznacz ją ponownie
+   albo kliknij ↻ — Xcode zarejestruje grupę na Twoim koncie).
+2. To samo dla targetu **FinanslyWidgetExtension** (ten sam *Team*, ta sama grupa).
+3. **▶ Run** na telefonie, otwórz aplikację, potem dodaj widget.
+
+Zmiana identyfikatora aplikacji (`pl.kawakey.finanse`) wymaga zmiany też w targecie rozszerzenia
+(`pl.kawakey.finanse.FinanslyWidget` — musi zaczynać się od identyfikatora aplikacji) i nazwy grupy:
+ustawienie `APP_GROUP_ID` w *PROJECT App → Build Settings* (używają go `App.entitlements`,
+`FinanslyWidget.entitlements` i oba `Info.plist`).
+
+> Grupy aplikacji wymagają konta, które je obsługuje — jeśli Xcode zgłasza, że darmowy zespół osobisty
+> (*Personal Team*) nie obsługuje App Groups, widgety na iPhonie wymagają płatnego Apple Developer Program.
+> Aplikacja działa wtedy normalnie po usunięciu targetu *FinanslyWidgetExtension* (bez widgetów).
+> Gdy Xcode zgłasza *„Cycle inside App”*, w targecie **App** → *Build Phases* przeciągnij
+> *Embed Foundation Extensions* na samą górę, nad *Sprawdź aplikację webową*.
+
 ## Docker
 
 Jeden kontener z frontendem i API (FastAPI serwuje zbudowaną aplikację), baza SQLite w wolumenie
@@ -685,6 +731,7 @@ frontend/
     mode.ts            # wybór trybu: serwer albo lokalnie na urządzeniu; kopia zapasowa
     fuzzy.ts, ruleGroups.ts  # wyszukiwanie fuzzy; grupy podobnych reguł
     native.ts          # aplikacje iOS i Android (Capacitor): kopia bazy w pliku, „Udostępnij”, pasek stanu, splash
+    homeWidgets.ts     # widgety na ekranie głównym telefonu: migawka statystyk dla wtyczki FinanslyWidgets
     local/             # tryb lokalny: importers, engine (reguły, statystyki, salda), router (API), store (zapis),
                        # currency, identity, recurring (jak w backendzie)
     components/        # Layout (pasek + dolna nawigacja), AddSheet (okno „+”), TransactionForm,
@@ -697,8 +744,9 @@ frontend/
     sections/          # sekcje ustawień: Categories, Shops, Rules, Goals, Accounts, Currencies, Account (konto)
   public/              # ikony, manifest.webmanifest (aplikacja na ekranie początkowym)
   capacitor.config.ts  # aplikacje iOS i Android: identyfikator, nazwa, katalog dist-ios, paski systemu
-  ios/                 # projekt Xcode (App.xcodeproj, ikona, ekran startowy, Info.plist)
-  android/             # projekt Android Studio / Gradle (app/build.gradle, ikona, ekran startowy, AndroidManifest.xml)
+  ios/                 # projekt Xcode (App.xcodeproj, ikona, ekran startowy, Info.plist); FinanslyWidget/ — widgety (WidgetKit)
+  android/             # projekt Android Studio / Gradle (app/build.gradle, ikona, ekran startowy, AndroidManifest.xml,
+                       # widgety: app/src/main/java/pl/kawakey/finanse/widgets/)
   scripts/             # icons.mjs (ikony PWA/iOS), splash.mjs (ekran startowy PWA/iOS), android-assets.mjs (ikona i splash Androida),
                        # gradle.mjs (budowanie APK z terminala)
 samples/               # przykładowe wyciągi CSV

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kolory widgetów w jasnym motywie systemu — jak motyw jasny aplikacji (src/index.css). -->
+<resources>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_text">#12131A</color>
+    <color name="widget_muted">#6B6E7C</color>
+    <color name="widget_income">#059669</color>
+    <color name="widget_expense">#E11D48</color>
+    <color name="widget_saving">#0284C7</color>
+    <color name="widget_accent">#0D9488</color>
+    <color name="widget_track">#1F12131A</color>
+</resources>

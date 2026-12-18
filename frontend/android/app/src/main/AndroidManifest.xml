@@ -25,6 +25,55 @@
 
         </activity>
 
+        <!-- Widgety na ekranie głównym (pl.kawakey.finanse.widgets): dane przysyła aplikacja przez wtyczkę FinanslyWidgets -->
+        <receiver
+            android:name=".widgets.SpendWidget"
+            android:exported="false"
+            android:label="@string/widget_spend_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spend_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BalanceWidget"
+            android:exported="false"
+            android:label="@string/widget_balance_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_balance_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.AccountsWidget"
+            android:exported="false"
+            android:label="@string/widget_accounts_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_accounts_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.BudgetsWidget"
+            android:exported="false"
+            android:label="@string/widget_budgets_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_budgets_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

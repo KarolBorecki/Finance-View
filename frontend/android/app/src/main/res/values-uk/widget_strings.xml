@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Українська -->
+<resources>
+    <string name="widget_spend_name">Витрати цього місяця</string>
+    <string name="widget_spend_desc">Скільки витрачено з початку місяця порівняно з попереднім</string>
+    <string name="widget_balance_name">Баланс місяця</string>
+    <string name="widget_balance_desc">Доходи, витрати, заощадження й те, що залишається</string>
+    <string name="widget_accounts_name">Залишки на рахунках</string>
+    <string name="widget_accounts_desc">Загальний залишок і залишок кожного рахунку</string>
+    <string name="widget_budgets_name">Бюджети й цілі</string>
+    <string name="widget_budgets_desc">Використання бюджетів категорій і прогрес цілей заощаджень</string>
+    <string name="widget_open_app">Відкрийте Finansly, щоб завантажити дані</string>
+</resources>

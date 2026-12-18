@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Polski — domyślny język aplikacji (src/i18n/pl.ts). Teksty w samych widgetach przychodzą z aplikacji, w jej języku; tu są tylko nazwy w wyborze widgetów i komunikat przed pierwszym uruchomieniem. -->
+<resources>
+    <string name="widget_spend_name">Wydatki w tym miesiącu</string>
+    <string name="widget_spend_desc">Ile wydano od początku miesiąca i jak to wypada wobec poprzedniego</string>
+    <string name="widget_balance_name">Bilans miesiąca</string>
+    <string name="widget_balance_desc">Przychody, wydatki, oszczędności i to, co zostaje</string>
+    <string name="widget_accounts_name">Salda kont</string>
+    <string name="widget_accounts_desc">Łączne saldo i salda poszczególnych kont</string>
+    <string name="widget_budgets_name">Budżety i cele</string>
+    <string name="widget_budgets_desc">Wykorzystanie budżetów kategorii i postęp celów oszczędnościowych</string>
+    <string name="widget_open_app">Otwórz Finansly, aby wczytać dane</string>
+</resources>
